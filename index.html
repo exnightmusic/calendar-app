@@ -7,7 +7,7 @@
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         :root {
-            --bg-color: #1a1a1a;
+            --bg-color: #000000;
             --card-bg: #2a2a2a;
             --text-main: #ffffff;
             --text-muted: #888888;
@@ -21,7 +21,7 @@
             --bg-left-color: #0ea5e9;
             --bg-right-color: #ef4444;
             --bg-size: 55%;
-            --bg-opacity: 55%;
+            --bg-opacity: 0.55;
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html, body { min-height: 100%; }
@@ -36,21 +36,39 @@
             position: relative;
         }
 
-        /* ===== ФОН: два радиальных градиента (слева и справа) ===== */
+        /* ===== ФОН: две вертикальные полосы по краям ===== */
         .bg-layer {
             position: fixed;
             inset: 0;
             z-index: -1;
             pointer-events: none;
-            background:
-                radial-gradient(circle at 0% 50%,
-                    color-mix(in srgb, var(--bg-left-color) var(--bg-opacity), transparent) 0%,
-                    transparent var(--bg-size)),
-                radial-gradient(circle at 100% 50%,
-                    color-mix(in srgb, var(--bg-right-color) var(--bg-opacity), transparent) 0%,
-                    transparent var(--bg-size)),
-                var(--bg-color);
-            transition: background 0.25s ease;
+            background: var(--bg-color);
+        }
+        .bg-layer::before,
+        .bg-layer::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: var(--bg-size);
+            opacity: var(--bg-opacity);
+            pointer-events: none;
+        }
+        .bg-layer::before {
+            left: 0;
+            background: linear-gradient(
+                to right,
+                var(--bg-left-color) 0%,
+                transparent 100%
+            );
+        }
+        .bg-layer::after {
+            right: 0;
+            background: linear-gradient(
+                to left,
+                var(--bg-right-color) 0%,
+                transparent 100%
+            );
         }
 
         /* ===== HEADER ===== */
@@ -245,7 +263,7 @@
             position: fixed;
             bottom: 0; left: 0;
             width: 100%;
-            background: rgba(26, 26, 26, 0.85);
+            background: rgba(0, 0, 0, 0.85);
             backdrop-filter: blur(20px);
             -webkit-backdrop-filter: blur(20px);
             border-top: 1px solid rgba(255,255,255,0.08);
@@ -287,7 +305,7 @@
         }
         .modal-overlay.active { display: flex; }
         .modal {
-            background: rgba(30, 30, 40, 0.78);
+            background: rgba(20, 20, 28, 0.88);
             backdrop-filter: blur(30px) saturate(160%);
             -webkit-backdrop-filter: blur(30px) saturate(160%);
             border: 1px solid rgba(255,255,255,0.08);
@@ -318,7 +336,7 @@
         .input-group label {
             position: absolute;
             top: -8px; left: 10px;
-            background: rgba(30, 30, 40, 0.95);
+            background: rgba(20, 20, 28, 0.95);
             padding: 0 4px;
             font-size: 12px;
             color: var(--text-muted);
@@ -756,8 +774,6 @@
                 <input type="text" id="noteInput" placeholder="Введите текст...">
             </div>
 
-            <button class="save-tpl-btn" onclick="saveAsTemplate()">⭐ Сохранить как шаблон</button>
-
             <div class="modal-actions">
                 <button class="btn-delete" id="btnDelete" onclick="deleteShift()">Удалить</button>
                 <button class="btn-text" onclick="closeModal()">Отмена</button>
@@ -803,7 +819,7 @@
                     <input type="color" class="bg-color-input" id="bgRightColor">
                 </div>
                 <div class="bg-row">
-                    <span class="bg-row-label">Размер</span>
+                    <span class="bg-row-label">Ширина полосы</span>
                     <div class="range-wrap">
                         <input type="range" id="bgSizeRange" min="10" max="90" step="1">
                         <span class="range-value" id="bgSizeValue">55%</span>
@@ -826,7 +842,14 @@
             <div class="settings-section-title">☁️ Синхронизация</div>
             <button class="settings-sync-btn" onclick="syncToCloud(true)">☁️ Сохранить всё в облако</button>
             <button class="settings-load-btn" onclick="loadFromCloud()">📥 Загрузить из облака</button>
+
+            <div class="settings-section-title">📤 Отправка в бота</div>
+            <button class="settings-sync-btn" onclick="sendToBot()">📤 Отправить данные в чат бота</button>
             <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px; text-align: center;">
+                Приложение закроется, бот пришлёт подтверждение. Используй, если статистика в боте пустая.
+            </div>
+
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 12px; text-align: center;">
                 Данные сохраняются автоматически при каждом изменении.
             </div>
         </div>
@@ -919,7 +942,7 @@
             root.style.setProperty('--bg-left-color', bgSettings.left);
             root.style.setProperty('--bg-right-color', bgSettings.right);
             root.style.setProperty('--bg-size', bgSettings.size + '%');
-            root.style.setProperty('--bg-opacity', bgSettings.opacity + '%');
+            root.style.setProperty('--bg-opacity', (bgSettings.opacity / 100).toString());
             localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
         }
 
@@ -1106,6 +1129,24 @@
         window.addEventListener('beforeunload', flushNow);
         window.addEventListener('pagehide', flushNow);
         try { tg.onEvent('viewportChanged', () => {}); } catch(e) {}
+
+        // ===== Отправка данных в бота =====
+        function sendToBot() {
+            if (!tg || typeof tg.sendData !== 'function') {
+                showToast('Отправка в бота доступна только внутри Telegram', 'error');
+                return;
+            }
+            try {
+                const payload = {
+                    shifts: shiftsData,
+                    types: shiftTypes
+                };
+                tg.sendData(JSON.stringify(payload));
+            } catch (e) {
+                console.warn('sendData failed', e);
+                showToast('Не удалось отправить данные в бота', 'error');
+            }
+        }
 
         // ===== Toast / Confirm =====
         function showToast(message, type = 'success') {
@@ -1731,37 +1772,6 @@
             updateModalHeader(activeIds);
         }
 
-        async function saveAsTemplate() {
-            const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
-            if (activeIds.length === 0) { showToast('Сначала выбери хотя бы один тип смены', 'error'); return; }
-
-            const name = prompt('Название шаблона:', 'Мой шаблон');
-            if (!name || !name.trim()) return;
-
-            const newTpl = {
-                name: name.trim(),
-                types: activeIds,
-                rate: parseFloat(document.getElementById('hourlyRate').value) || 11.5,
-                startTime: document.getElementById('startTime').value,
-                endTime: document.getElementById('endTime').value,
-                pieceSum: document.getElementById('pieceSum').value,
-                piecePeople: document.getElementById('piecePeople').value
-            };
-
-            const templates = getTemplates();
-            const existingIdx = templates.findIndex(t => t.name === newTpl.name);
-            if (existingIdx >= 0) {
-                const ok = await showConfirm('Шаблон с таким именем уже есть. Перезаписать?');
-                if (!ok) return;
-                templates[existingIdx] = newTpl;
-            } else {
-                templates.push(newTpl);
-            }
-            setTemplates(templates);
-            renderTemplates();
-            showToast('Шаблон сохранён!');
-        }
-
         async function deleteTemplate(idx) {
             const ok = await showConfirm('Удалить этот шаблон?', { danger: true, okText: 'Удалить' });
             if (!ok) return;
@@ -1809,7 +1819,6 @@
             document.getElementById('bgOpacityValue').innerText = bgSettings.opacity + '%';
         }
 
-        // Подписки на изменения (вешаем один раз)
         (function bindBgControls() {
             const left = document.getElementById('bgLeftColor');
             const right = document.getElementById('bgRightColor');
