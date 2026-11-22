@@ -56,21 +56,21 @@
         }
         .bg-layer::before {
             left: 0;
+            /* Начинается от самого левого края (0%) и плавно растворяется к центру */
             background: linear-gradient(
                 to right,
-                transparent 0%,
-                var(--bg-left-color) 35%,
-                var(--bg-left-color) 50%,
+                var(--bg-left-color) 0%,
+                var(--bg-left-color) 15%,
                 transparent 100%
             );
         }
         .bg-layer::after {
             right: 0;
+            /* Начинается от самого правого края (0%) и плавно растворяется к центру */
             background: linear-gradient(
                 to left,
-                transparent 0%,
-                var(--bg-right-color) 35%,
-                var(--bg-right-color) 50%,
+                var(--bg-right-color) 0%,
+                var(--bg-right-color) 15%,
                 transparent 100%
             );
         }
