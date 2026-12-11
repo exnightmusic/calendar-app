@@ -204,7 +204,6 @@
             box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 2px 6px rgba(0,0,0,0.35);
         }
 
-        /* ===== Сегодня ===== */
         .day-cell.today {
             font-weight: 900;
             font-size: 19px;
@@ -260,7 +259,6 @@
             pointer-events: none;
         }
 
-        /* ===== Нижняя панель ===== */
         .bottom-panel {
             position: fixed;
             bottom: 0; left: 0;
@@ -292,7 +290,6 @@
         .summary-title { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
         .summary-value { font-size: 14px; font-weight: bold; margin-top: 2px; }
 
-        /* ===== Модалки ===== */
         .modal-overlay {
             display: none;
             position: fixed;
@@ -1353,8 +1350,7 @@
             document.getElementById('modalDate').innerText = `${dayNum} ${monthNames[currentMonth].toLowerCase()}`;
 
             document.getElementById('noteInput').value = '';
-            document.getElementById('hourlyRate').value = '11.5';
-
+            
             let activeIds = [];
             if (shiftsData[dateStr]) {
                 const data = shiftsData[dateStr];
@@ -1363,7 +1359,7 @@
             }
 
             renderTypeButtons(activeIds);
-            renderPaymentFields(); // Перерисовываем блоки оплаты
+            renderPaymentFields(); // Отрисовываем блоки
             
             const btn = document.getElementById('btnSave');
             btn.classList.remove('saving');
@@ -1424,7 +1420,7 @@
                 btn.style.color = '';
             }
             
-            renderPaymentFields(); // Перерисовываем поля при изменении типов
+            renderPaymentFields(); // Перерисовываем поля при смене типа
             
             const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
             updateModalHeader(activeIds);
@@ -1456,14 +1452,12 @@
             if (hasHourly) {
                 let start = '', end = '', rate = '11.5';
                 
-                // Загружаем старые данные, если они есть
                 if (shiftsData[selectedDateStr]) {
                     const d = shiftsData[selectedDateStr];
                     start = d.startTime || '';
                     end = d.endTime || '';
                     rate = d.rate || '11.5';
                 }
-                // Если только что вводили - берем из savedData
                 if (savedData['hourly']) {
                     start = savedData['hourly']['startTime'] || start;
                     end = savedData['hourly']['endTime'] || end;
@@ -1493,21 +1487,16 @@
             // Блоки сдельной оплаты (свой для каждого типа)
             if (hasPiece) {
                 const pieceTypes = activeTypes.filter(t => t.mode === 'piece');
-                pieceTypes.forEach((pt, idx) => {
+                pieceTypes.forEach((pt) => {
                     let sum = '', people = '';
                     
-                    // Загружаем старые данные (для одного типа - из корня, для нескольких - из массивов)
                     if (shiftsData[selectedDateStr]) {
                         const d = shiftsData[selectedDateStr];
                         if (d.pieceDetails && d.pieceDetails[pt.id]) {
                             sum = d.pieceDetails[pt.id].sum || '';
                             people = d.pieceDetails[pt.id].people || '';
-                        } else if (idx === 0) {
-                            sum = d.pieceSum || '';
-                            people = d.piecePeople || '';
                         }
                     }
-                    // Если только что вводили
                     if (savedData[pt.id]) {
                         sum = savedData[pt.id]['sum'] || sum;
                         people = savedData[pt.id]['people'] || people;
@@ -1596,8 +1585,6 @@
                 rate: 11.5,
                 hours: 0,
                 totalHourly: 0,
-                pieceSum: '',
-                piecePeople: '',
                 mySharePiece: 0,
                 pieceDetails: {},
                 totalAmount: 0
@@ -1642,13 +1629,6 @@
                         }
                     }
                 });
-
-                // Для совместимости сохраняем в корень первый тип (или общую сумму)
-                if (pieceTypes.length > 0) {
-                    const firstPt = pieceTypes[0];
-                    data.pieceSum = data.pieceDetails[firstPt.id]?.sum || '';
-                    data.piecePeople = data.pieceDetails[firstPt.id]?.people || '';
-                }
             }
 
             data.totalAmount = data.totalHourly + data.mySharePiece;
@@ -1678,7 +1658,6 @@
         function updateSummary() {
             const prefix = getMonthPrefix();
 
-            // Сбрасываем сумму по типам
             shiftTypes.forEach(type => {
                 if (type.mode === 'none') return;
                 let sum = 0;
@@ -1690,7 +1669,6 @@
                     if (type.mode === 'hourly') {
                         sum += d.totalHourly || 0;
                     } else if (type.mode === 'piece') {
-                        // Берем из детализации, если есть, иначе fallback
                         if (d.pieceDetails && d.pieceDetails[type.id]) {
                             const pt = d.pieceDetails[type.id];
                             const s = parseFloat(pt.sum) || 0;
@@ -1705,7 +1683,6 @@
                 if (el) el.innerText = sum.toFixed(1);
             });
 
-            // Общая сумма
             let total = 0;
             for (const dateStr in shiftsData) {
                 if (!dateStr.startsWith(prefix)) continue;
@@ -1804,7 +1781,7 @@
             document.getElementById('detailsModal').classList.remove('active');
         }
 
-        // ===== Шаблоны (оставил логику, но не вывожу кнопку) =====
+        // ===== Шаблоны (оставил логику) =====
         function getTemplates() { return JSON.parse(localStorage.getItem('shiftTemplates') || '[]'); }
         function setTemplates(list) {
             localStorage.setItem('shiftTemplates', JSON.stringify(list));
