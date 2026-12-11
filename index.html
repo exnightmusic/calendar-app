@@ -36,7 +36,7 @@
             position: relative;
         }
 
-        /* ===== ФОН: две вертикальные полосы по краям ===== */
+        /* ===== ФОН: две вертикальные полосы по краям (более резкие) ===== */
         .bg-layer {
             position: fixed;
             inset: 0;
@@ -56,21 +56,19 @@
         }
         .bg-layer::before {
             left: 0;
-            /* Начинается от самого левого края (0%) и плавно растворяется к центру */
             background: linear-gradient(
                 to right,
                 var(--bg-left-color) 0%,
-                var(--bg-left-color) 15%,
+                var(--bg-left-color) 70%,
                 transparent 100%
             );
         }
         .bg-layer::after {
             right: 0;
-            /* Начинается от самого правого края (0%) и плавно растворяется к центру */
             background: linear-gradient(
                 to left,
                 var(--bg-right-color) 0%,
-                var(--bg-right-color) 15%,
+                var(--bg-right-color) 70%,
                 transparent 100%
             );
         }
@@ -206,7 +204,7 @@
             box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 2px 6px rgba(0,0,0,0.35);
         }
 
-        /* ===== Сегодня — усиленное выделение ===== */
+        /* ===== Сегодня ===== */
         .day-cell.today {
             font-weight: 900;
             font-size: 19px;
@@ -467,7 +465,6 @@
         .palette-swatch:active { transform: scale(0.9); }
         .palette-swatch.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.2); }
 
-        /* Настройки фона */
         .bg-settings { display: flex; flex-direction: column; gap: 12px; margin-bottom: 6px; }
         .bg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
         .bg-row-label { font-size: 13px; color: #ccc; }
@@ -700,6 +697,31 @@
         .confirm-cancel { background: rgba(255,255,255,0.1); color: white; }
         .confirm-ok { background: var(--gradient); color: white; }
         .confirm-ok.danger { background: linear-gradient(135deg, #ef4444, #dc2626); }
+
+        /* Стили для динамических блоков оплаты */
+        .payment-block {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+        .payment-block-title {
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .payment-block-title::before {
+            content: "";
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: var(--type-color, #fff);
+        }
     </style>
 </head>
 <body>
@@ -745,32 +767,9 @@
             <div style="font-size: 14px; margin-bottom: 10px; font-weight: bold;">Тип смены (можно несколько):</div>
             <div class="shift-types" id="shiftTypesContainer"></div>
 
-            <div id="hourlyFields" style="display: none;">
-                <div class="input-group">
-                    <label>Ставка за час (р.)</label>
-                    <input type="number" id="hourlyRate" value="11.5" step="0.1" oninput="calculateHours()">
-                </div>
-                <div class="input-group">
-                    <label>Начало (ЧЧ:ММ)</label>
-                    <input type="text" id="startTime" placeholder="07:40" oninput="calculateHours()">
-                </div>
-                <div class="input-group">
-                    <label>Конец (ЧЧ:ММ)</label>
-                    <input type="text" id="endTime" placeholder="19:40" oninput="calculateHours()">
-                </div>
-                <div class="computed-sum" id="hourlySum">Часов: 0, Сумма: 0 р.</div>
-            </div>
-
-            <div id="pieceFields" style="display: none;">
-                <div class="input-group">
-                    <label>Сумма (общая)</label>
-                    <input type="number" id="pieceSum" placeholder="1177" oninput="calculatePiece()">
-                </div>
-                <div class="input-group">
-                    <label>Кол-во людей</label>
-                    <input type="number" id="piecePeople" placeholder="6" oninput="calculatePiece()">
-                </div>
-                <div class="computed-sum" id="pieceResult">Сумма: 0 р.</div>
+            <!-- Контейнер для динамических полей оплаты -->
+            <div id="paymentFieldsContainer">
+                <!-- Сюда будут рендериться блоки в зависимости от выбранных типов -->
             </div>
 
             <div class="input-group" style="margin-top: 20px;">
@@ -903,13 +902,7 @@
         let currentAccent = parseInt(localStorage.getItem('accentIndex') || '0', 10);
         if (isNaN(currentAccent) || currentAccent < 0 || currentAccent >= PALETTE.length) currentAccent = 0;
 
-        // Настройки фона
-        let bgSettings = {
-            left: '#0ea5e9',
-            right: '#ef4444',
-            size: 55,
-            opacity: 55
-        };
+        let bgSettings = { left: '#0ea5e9', right: '#ef4444', size: 55, opacity: 55 };
         try {
             const stored = localStorage.getItem('bgSettings');
             if (stored) {
@@ -929,7 +922,6 @@
         tg.ready();
         try { tg.disableVerticalSwipes(); } catch (e) {}
 
-        // ===== Акцент =====
         function applyAccent(index) {
             currentAccent = index;
             const p = PALETTE[index] || PALETTE[0];
@@ -940,7 +932,6 @@
             saveToCloudDebounced();
         }
 
-        // ===== Фон =====
         function applyBgSettings() {
             const root = document.documentElement;
             root.style.setProperty('--bg-left-color', bgSettings.left);
@@ -950,7 +941,6 @@
             localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
         }
 
-        // ===== Утилиты =====
         function getType(id) { return shiftTypes.find(t => t.id === id) || null; }
         function getTypeColor(id) { const t = getType(id); return t ? t.color : '#888888'; }
         function hexToRgba(hex, alpha) {
@@ -998,38 +988,11 @@
             for (const dateStr in data) {
                 const d = data[dateStr];
                 if (!d) continue;
-
-                if (d.types && d.types.includes('blue')) {
-                    if (!d.totalHourly || d.totalHourly === 0) {
-                        if (d.startTime && d.endTime && d.rate) {
-                            const start = parseTime(d.startTime);
-                            const end = parseTime(d.endTime);
-                            if (start && end) {
-                                let diff = (end.h * 60 + end.m) - (start.h * 60 + start.m);
-                                if (diff < 0) diff += 24 * 60;
-                                d.hours = diff / 60;
-                                d.totalHourly = d.hours * d.rate;
-                            }
-                        }
-                    }
-                }
-
-                if (d.types && (d.types.includes('red') || d.types.includes('green') || d.types.includes('orange'))) {
-                    if (!d.mySharePiece || d.mySharePiece === 0) {
-                        if (d.pieceSum && d.piecePeople) {
-                            const sum = parseFloat(d.pieceSum) || 0;
-                            const people = parseInt(d.piecePeople) || 1;
-                            if (sum > 0) d.mySharePiece = sum / people;
-                        }
-                    }
-                }
-
                 d.totalAmount = (d.totalHourly || 0) + (d.mySharePiece || 0);
             }
             return data;
         }
 
-        // ===== Сохранение =====
         let saveTimer = null;
         let savingInFlight = false;
         let pendingSaveAgain = false;
@@ -1132,27 +1095,20 @@
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
         window.addEventListener('beforeunload', flushNow);
         window.addEventListener('pagehide', flushNow);
-        try { tg.onEvent('viewportChanged', () => {}); } catch(e) {}
 
-        // ===== Отправка данных в бота =====
         function sendToBot() {
             if (!tg || typeof tg.sendData !== 'function') {
                 showToast('Отправка в бота доступна только внутри Telegram', 'error');
                 return;
             }
             try {
-                const payload = {
-                    shifts: shiftsData,
-                    types: shiftTypes
-                };
-                tg.sendData(JSON.stringify(payload));
+                tg.sendData(JSON.stringify({ shifts: shiftsData, types: shiftTypes }));
             } catch (e) {
                 console.warn('sendData failed', e);
                 showToast('Не удалось отправить данные в бота', 'error');
             }
         }
 
-        // ===== Toast / Confirm =====
         function showToast(message, type = 'success') {
             let container = document.getElementById('toastContainer');
             if (!container) {
@@ -1198,7 +1154,6 @@
             });
         }
 
-        // ===== Рендер =====
         function renderAll() {
             renderCalendar();
             renderBottomPanel();
@@ -1328,7 +1283,6 @@
             panel.appendChild(totalBox);
         }
 
-        // ===== Свайп =====
         let touchStartX = 0;
         let touchStartY = 0;
         let isSwiping = false;
@@ -1399,14 +1353,6 @@
             document.getElementById('modalDate').innerText = `${dayNum} ${monthNames[currentMonth].toLowerCase()}`;
 
             document.getElementById('noteInput').value = '';
-            document.getElementById('hourlyFields').style.display = 'none';
-            document.getElementById('pieceFields').style.display = 'none';
-            document.getElementById('startTime').value = '';
-            document.getElementById('endTime').value = '';
-            document.getElementById('pieceSum').value = '';
-            document.getElementById('piecePeople').value = '';
-            document.getElementById('hourlySum').innerText = 'Часов: 0, Сумма: 0 р.';
-            document.getElementById('pieceResult').innerText = 'Сумма: 0 р.';
             document.getElementById('hourlyRate').value = '11.5';
 
             let activeIds = [];
@@ -1414,20 +1360,11 @@
                 const data = shiftsData[dateStr];
                 activeIds = data.types || [];
                 document.getElementById('noteInput').value = data.note || '';
-                if (data.rate) document.getElementById('hourlyRate').value = data.rate;
-                document.getElementById('startTime').value = data.startTime || '';
-                document.getElementById('endTime').value = data.endTime || '';
-                document.getElementById('pieceSum').value = data.pieceSum || '';
-                document.getElementById('piecePeople').value = data.piecePeople || '';
             }
 
             renderTypeButtons(activeIds);
-            updateFieldVisibility();
-            updateModalHeader(activeIds);
-            calculateHours();
-            calculatePiece();
-            renderTemplates();
-
+            renderPaymentFields(); // Перерисовываем блоки оплаты
+            
             const btn = document.getElementById('btnSave');
             btn.classList.remove('saving');
 
@@ -1486,47 +1423,161 @@
                 btn.style.borderColor = '';
                 btn.style.color = '';
             }
-            updateFieldVisibility();
+            
+            renderPaymentFields(); // Перерисовываем поля при изменении типов
+            
             const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
             updateModalHeader(activeIds);
         }
 
-        function updateFieldVisibility() {
+        // ===== Динамическая отрисовка полей оплаты =====
+        function renderPaymentFields() {
+            const container = document.getElementById('paymentFieldsContainer');
             const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
+            
+            // Сохраняем текущие введенные данные, чтобы не потерять их при переключении чекбоксов
+            const savedData = {};
+            container.querySelectorAll('input').forEach(input => {
+                if (input.dataset.typeId) {
+                    savedData[input.dataset.typeId] = savedData[input.dataset.typeId] || {};
+                    savedData[input.dataset.typeId][input.dataset.field] = input.value;
+                }
+            });
+
+            container.innerHTML = '';
+            
+            if (activeIds.length === 0) return;
+
             const activeTypes = activeIds.map(id => getType(id)).filter(Boolean);
             const hasHourly = activeTypes.some(t => t.mode === 'hourly');
             const hasPiece = activeTypes.some(t => t.mode === 'piece');
-            document.getElementById('hourlyFields').style.display = hasHourly ? 'block' : 'none';
-            document.getElementById('pieceFields').style.display = hasPiece ? 'block' : 'none';
+
+            // Блок почасовой оплаты (один на день)
+            if (hasHourly) {
+                let start = '', end = '', rate = '11.5';
+                
+                // Загружаем старые данные, если они есть
+                if (shiftsData[selectedDateStr]) {
+                    const d = shiftsData[selectedDateStr];
+                    start = d.startTime || '';
+                    end = d.endTime || '';
+                    rate = d.rate || '11.5';
+                }
+                // Если только что вводили - берем из savedData
+                if (savedData['hourly']) {
+                    start = savedData['hourly']['startTime'] || start;
+                    end = savedData['hourly']['endTime'] || end;
+                    rate = savedData['hourly']['rate'] || rate;
+                }
+
+                const block = document.createElement('div');
+                block.className = 'payment-block';
+                block.innerHTML = `
+                    <div class="input-group">
+                        <label>Ставка за час (р.)</label>
+                        <input type="number" step="0.1" value="${rate}" data-type-id="hourly" data-field="rate" oninput="calculateHours()">
+                    </div>
+                    <div class="input-group">
+                        <label>Начало (ЧЧ:ММ)</label>
+                        <input type="text" placeholder="07:40" value="${start}" data-type-id="hourly" data-field="startTime" oninput="calculateHours()">
+                    </div>
+                    <div class="input-group">
+                        <label>Конец (ЧЧ:ММ)</label>
+                        <input type="text" placeholder="19:40" value="${end}" data-type-id="hourly" data-field="endTime" oninput="calculateHours()">
+                    </div>
+                    <div class="computed-sum" id="hourlySum">Часов: 0, Сумма: 0 р.</div>
+                `;
+                container.appendChild(block);
+            }
+
+            // Блоки сдельной оплаты (свой для каждого типа)
+            if (hasPiece) {
+                const pieceTypes = activeTypes.filter(t => t.mode === 'piece');
+                pieceTypes.forEach((pt, idx) => {
+                    let sum = '', people = '';
+                    
+                    // Загружаем старые данные (для одного типа - из корня, для нескольких - из массивов)
+                    if (shiftsData[selectedDateStr]) {
+                        const d = shiftsData[selectedDateStr];
+                        if (d.pieceDetails && d.pieceDetails[pt.id]) {
+                            sum = d.pieceDetails[pt.id].sum || '';
+                            people = d.pieceDetails[pt.id].people || '';
+                        } else if (idx === 0) {
+                            sum = d.pieceSum || '';
+                            people = d.piecePeople || '';
+                        }
+                    }
+                    // Если только что вводили
+                    if (savedData[pt.id]) {
+                        sum = savedData[pt.id]['sum'] || sum;
+                        people = savedData[pt.id]['people'] || people;
+                    }
+
+                    const block = document.createElement('div');
+                    block.className = 'payment-block';
+                    block.style.setProperty('--type-color', pt.color);
+                    block.innerHTML = `
+                        <div class="payment-block-title">${pt.name}</div>
+                        <div class="input-group">
+                            <label>Сумма (общая)</label>
+                            <input type="number" placeholder="1177" value="${sum}" data-type-id="${pt.id}" data-field="sum" oninput="calculatePiece()">
+                        </div>
+                        <div class="input-group">
+                            <label>Кол-во людей</label>
+                            <input type="number" placeholder="6" value="${people}" data-type-id="${pt.id}" data-field="people" oninput="calculatePiece()">
+                        </div>
+                        <div class="computed-sum" id="pieceResult_${pt.id}">Сумма: 0 р.</div>
+                    `;
+                    container.appendChild(block);
+                });
+            }
+
+            calculateHours();
+            calculatePiece();
         }
 
         function closeModal() { document.getElementById('modal').classList.remove('active'); }
 
         function calculateHours() {
-            const startVal = document.getElementById('startTime').value;
-            const endVal = document.getElementById('endTime').value;
-            const rate = parseFloat(document.getElementById('hourlyRate').value) || 11.5;
+            const rateInput = document.querySelector('input[data-type-id="hourly"][data-field="rate"]');
+            if (!rateInput) return;
+
+            const startVal = document.querySelector('input[data-type-id="hourly"][data-field="startTime"]').value;
+            const endVal = document.querySelector('input[data-type-id="hourly"][data-field="endTime"]').value;
+            const rate = parseFloat(rateInput.value) || 11.5;
+
             const start = parseTime(startVal);
             const end = parseTime(endVal);
+
             if (start && end) {
                 let diff = (end.h * 60 + end.m) - (start.h * 60 + start.m);
                 if (diff < 0) diff += 24 * 60;
                 const hours = diff / 60;
                 const sum = hours * rate;
-                document.getElementById('hourlySum').innerText = `Отработано: ${hours.toFixed(2)} ч. Сумма: ${sum.toFixed(2)} р.`;
+                const el = document.getElementById('hourlySum');
+                if (el) el.innerText = `Отработано: ${hours.toFixed(2)} ч. Сумма: ${sum.toFixed(2)} р.`;
             } else {
-                document.getElementById('hourlySum').innerText = 'Часов: 0, Сумма: 0 р.';
+                const el = document.getElementById('hourlySum');
+                if (el) el.innerText = 'Часов: 0, Сумма: 0 р.';
             }
         }
 
         function calculatePiece() {
-            const sum = parseFloat(document.getElementById('pieceSum').value) || 0;
-            const people = parseInt(document.getElementById('piecePeople').value) || 1;
-            if (sum > 0) {
-                document.getElementById('pieceResult').innerText = `Сумма: ${(sum / people).toFixed(2)} р.`;
-            } else {
-                document.getElementById('pieceResult').innerText = 'Сумма: 0 р.';
-            }
+            document.querySelectorAll('input[data-type-id][data-field="sum"]').forEach(input => {
+                const ptId = input.dataset.typeId;
+                const sum = parseFloat(input.value) || 0;
+                const peopleInput = document.querySelector(`input[data-type-id="${ptId}"][data-field="people"]`);
+                const people = parseInt(peopleInput.value) || 1;
+                
+                const resultEl = document.getElementById('pieceResult_' + ptId);
+                if (resultEl) {
+                    if (sum > 0) {
+                        resultEl.innerText = `Сумма: ${(sum / people).toFixed(2)} р.`;
+                    } else {
+                        resultEl.innerText = 'Сумма: 0 р.';
+                    }
+                }
+            });
         }
 
         function saveShift() {
@@ -1540,34 +1591,66 @@
             const data = {
                 types: activeIds,
                 note: document.getElementById('noteInput').value,
-                startTime: document.getElementById('startTime').value,
-                endTime: document.getElementById('endTime').value,
-                pieceSum: document.getElementById('pieceSum').value,
-                piecePeople: document.getElementById('piecePeople').value,
-                rate: parseFloat(document.getElementById('hourlyRate').value) || 11.5,
+                startTime: '',
+                endTime: '',
+                rate: 11.5,
                 hours: 0,
                 totalHourly: 0,
+                pieceSum: '',
+                piecePeople: '',
                 mySharePiece: 0,
+                pieceDetails: {},
                 totalAmount: 0
             };
 
+            // Собираем почасовые данные
             if (hasHourly) {
-                const start = parseTime(data.startTime);
-                const end = parseTime(data.endTime);
-                if (start && end) {
-                    let diff = (end.h * 60 + end.m) - (start.h * 60 + start.m);
-                    if (diff < 0) diff += 24 * 60;
-                    data.hours = diff / 60;
-                    data.totalHourly = data.hours * data.rate;
-                } else {
-                    showToast('Введи время начала и конца для расчета', 'info');
+                const rateInput = document.querySelector('input[data-type-id="hourly"][data-field="rate"]');
+                const startInput = document.querySelector('input[data-type-id="hourly"][data-field="startTime"]');
+                const endInput = document.querySelector('input[data-type-id="hourly"][data-field="endTime"]');
+                
+                if (rateInput && startInput && endInput) {
+                    data.rate = parseFloat(rateInput.value) || 11.5;
+                    data.startTime = startInput.value;
+                    data.endTime = endInput.value;
+
+                    const start = parseTime(data.startTime);
+                    const end = parseTime(data.endTime);
+                    if (start && end) {
+                        let diff = (end.h * 60 + end.m) - (start.h * 60 + start.m);
+                        if (diff < 0) diff += 24 * 60;
+                        data.hours = diff / 60;
+                        data.totalHourly = data.hours * data.rate;
+                    }
                 }
             }
+
+            // Собираем сдельные данные
             if (hasPiece) {
-                const sum = parseFloat(data.pieceSum) || 0;
-                const people = parseInt(data.piecePeople) || 1;
-                if (sum > 0) data.mySharePiece = sum / people;
+                const pieceTypes = activeTypes.filter(t => t.mode === 'piece');
+                pieceTypes.forEach(pt => {
+                    const sumInput = document.querySelector(`input[data-type-id="${pt.id}"][data-field="sum"]`);
+                    const peopleInput = document.querySelector(`input[data-type-id="${pt.id}"][data-field="people"]`);
+                    
+                    if (sumInput && peopleInput) {
+                        const sum = parseFloat(sumInput.value) || 0;
+                        const people = parseInt(peopleInput.value) || 1;
+                        
+                        if (sum > 0) {
+                            data.pieceDetails[pt.id] = { sum: sum, people: people };
+                            data.mySharePiece += sum / people;
+                        }
+                    }
+                });
+
+                // Для совместимости сохраняем в корень первый тип (или общую сумму)
+                if (pieceTypes.length > 0) {
+                    const firstPt = pieceTypes[0];
+                    data.pieceSum = data.pieceDetails[firstPt.id]?.sum || '';
+                    data.piecePeople = data.pieceDetails[firstPt.id]?.people || '';
+                }
             }
+
             data.totalAmount = data.totalHourly + data.mySharePiece;
 
             shiftsData[selectedDateStr] = data;
@@ -1595,6 +1678,7 @@
         function updateSummary() {
             const prefix = getMonthPrefix();
 
+            // Сбрасываем сумму по типам
             shiftTypes.forEach(type => {
                 if (type.mode === 'none') return;
                 let sum = 0;
@@ -1602,13 +1686,26 @@
                     if (!dateStr.startsWith(prefix)) continue;
                     const d = shiftsData[dateStr];
                     if (!d.types || !d.types.includes(type.id)) continue;
-                    if (type.mode === 'hourly') sum += d.totalHourly || 0;
-                    else if (type.mode === 'piece') sum += d.mySharePiece || 0;
+                    
+                    if (type.mode === 'hourly') {
+                        sum += d.totalHourly || 0;
+                    } else if (type.mode === 'piece') {
+                        // Берем из детализации, если есть, иначе fallback
+                        if (d.pieceDetails && d.pieceDetails[type.id]) {
+                            const pt = d.pieceDetails[type.id];
+                            const s = parseFloat(pt.sum) || 0;
+                            const p = parseInt(pt.people) || 1;
+                            sum += s / p;
+                        } else {
+                            sum += d.mySharePiece || 0;
+                        }
+                    }
                 }
                 const el = document.getElementById('sum_' + type.id);
                 if (el) el.innerText = sum.toFixed(1);
             });
 
+            // Общая сумма
             let total = 0;
             for (const dateStr in shiftsData) {
                 if (!dateStr.startsWith(prefix)) continue;
@@ -1625,7 +1722,6 @@
             return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
         }
 
-        // ===== Детализация =====
         function openDetails(typeId) {
             const prefix = getMonthPrefix();
             const todayStr = getTodayStr();
@@ -1663,11 +1759,17 @@
                         if (d.rate) parts.push(`× ${d.rate} р.`);
                         detail = parts.join(' · ');
                     } else if (type.mode === 'piece') {
-                        amount = d.mySharePiece || 0;
-                        const parts = [];
-                        if (d.pieceSum) parts.push(`Общая ${d.pieceSum} р.`);
-                        if (d.piecePeople) parts.push(`${d.piecePeople} чел.`);
-                        detail = parts.join(' · ');
+                        if (d.pieceDetails && d.pieceDetails[typeId]) {
+                            const pt = d.pieceDetails[typeId];
+                            const s = parseFloat(pt.sum) || 0;
+                            const p = parseInt(pt.people) || 1;
+                            amount = s / p;
+                            detail = `Общая ${s} р. · ${p} чел.`;
+                        } else {
+                            amount = d.mySharePiece || 0;
+                            if (d.pieceSum) detail += `Общая ${d.pieceSum} р. `;
+                            if (d.piecePeople) detail += `${d.piecePeople} чел.`;
+                        }
                     }
                     items.push({ day: parseInt(dateStr.split('-')[2]), amount, detail });
                     total += amount;
@@ -1702,7 +1804,7 @@
             document.getElementById('detailsModal').classList.remove('active');
         }
 
-        // ===== Шаблоны =====
+        // ===== Шаблоны (оставил логику, но не вывожу кнопку) =====
         function getTemplates() { return JSON.parse(localStorage.getItem('shiftTemplates') || '[]'); }
         function setTemplates(list) {
             localStorage.setItem('shiftTemplates', JSON.stringify(list));
@@ -1762,16 +1864,7 @@
                 }
             });
 
-            document.getElementById('hourlyRate').value = tpl.rate || '11.5';
-            document.getElementById('startTime').value = tpl.startTime || '';
-            document.getElementById('endTime').value = tpl.endTime || '';
-            document.getElementById('pieceSum').value = tpl.pieceSum || '';
-            document.getElementById('piecePeople').value = tpl.piecePeople || '';
-
-            updateFieldVisibility();
-            calculateHours();
-            calculatePiece();
-
+            renderPaymentFields();
             const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
             updateModalHeader(activeIds);
         }
@@ -1960,7 +2053,6 @@
             showToast('Типы сброшены', 'info');
         }
 
-        // ===== Загрузка из облака =====
         async function loadFromCloud() {
             if (!cloudAvailable()) { showToast('Облако доступно только внутри Telegram', 'error'); return; }
             const ok = await showConfirm('Загрузить данные из облака? Локальные данные будут перезаписаны.');
@@ -2000,7 +2092,6 @@
             }
         }
 
-        // ===== Старт =====
         applyAccent(currentAccent);
         applyBgSettings();
         renderAll();
