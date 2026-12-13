@@ -1534,6 +1534,10 @@
                         if (d.pieceDetails && d.pieceDetails[pt.id]) {
                             sum = d.pieceDetails[pt.id].sum || '';
                             people = d.pieceDetails[pt.id].people || '';
+                        } else {
+                            // Для старых данных: пытаемся вытащить сумму из общего поля mySharePiece
+                            if (d.pieceSum) sum = d.pieceSum;
+                            if (d.piecePeople) people = d.piecePeople;
                         }
                     }
                     if (savedData[pt.id]) {
@@ -1744,6 +1748,8 @@
                         if (d.pieceDetails && d.pieceDetails['red']) {
                             const pt = d.pieceDetails['red'];
                             totalBottom += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
+                        } else {
+                            totalBottom += d.mySharePiece || 0;
                         }
                     }
                     // Все почасовые (blue и кастомные)
@@ -1788,6 +1794,8 @@
                                     if (d.pieceDetails && d.pieceDetails['red']) {
                                         const pt = d.pieceDetails['red'];
                                         amount += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
+                                    } else {
+                                        amount += d.mySharePiece || 0;
                                     }
                                 } else if (t.mode === 'hourly') {
                                     amount += d.totalHourly || 0;
