@@ -32,7 +32,7 @@
             font-family: -apple-system, BlinkMacSystemFont, sans-serif;
             background-color: var(--bg-color);
             color: var(--text-main);
-            padding-bottom: 80px;
+            padding-bottom: 100px; /* Увеличено для двухрядной панели */
             overflow-x: hidden;
             position: relative;
         }
@@ -260,7 +260,7 @@
             pointer-events: none;
         }
 
-        /* ===== Нижняя панель ===== */
+        /* ===== Нижняя панель (Сетка 2x3) ===== */
         .bottom-panel {
             position: fixed;
             bottom: 0; left: 0;
@@ -269,15 +269,14 @@
             backdrop-filter: blur(20px);
             -webkit-backdrop-filter: blur(20px);
             border-top: 1px solid rgba(255,255,255,0.08);
-            display: flex;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: auto auto;
+            gap: 6px;
             padding: 10px;
-            gap: 5px;
-            overflow-x: auto;
             z-index: 100;
         }
         .summary-box {
-            flex: 0 0 auto;
-            min-width: 70px;
             text-align: center;
             background: var(--card-bg);
             padding: 8px 5px;
@@ -286,8 +285,10 @@
             transition: transform 0.1s, background 0.2s;
             user-select: none;
             -webkit-user-select: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
         }
-        .summary-box:hover { background: #333; }
         .summary-box:active { transform: scale(0.95); }
         .summary-title { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
         .summary-value { font-size: 14px; font-weight: bold; margin-top: 2px; }
@@ -617,7 +618,7 @@
 
         .toast-container {
             position: fixed;
-            bottom: 100px;
+            bottom: 120px;
             left: 50%;
             transform: translateX(-50%);
             z-index: 4000;
@@ -1342,29 +1343,57 @@
             const panel = document.getElementById('bottomPanel');
             panel.innerHTML = '';
 
-            shiftTypes.forEach(type => {
-                if (type.mode === 'none') return;
-                const box = document.createElement('div');
-                box.className = 'summary-box';
-                box.onclick = () => openDetails(type.id);
-                const title = document.createElement('div');
-                title.className = 'summary-title';
-                title.innerText = type.name;
-                const value = document.createElement('div');
-                value.className = 'summary-value';
-                value.style.color = type.color;
-                value.id = 'sum_' + type.id;
-                value.innerText = '0,0';
-                box.appendChild(title);
-                box.appendChild(value);
-                panel.appendChild(box);
-            });
+            // Тут мы создаем сетку 2x3 вручную по порядку
+            
+            // 1. Смена (red)
+            const boxRed = document.createElement('div');
+            boxRed.className = 'summary-box';
+            boxRed.onclick = () => openDetails('red');
+            boxRed.innerHTML = '<div class="summary-title">Смена</div><div class="summary-value" id="sum_red" style="color: #ef4444;">0,0</div>';
+            panel.appendChild(boxRed);
 
-            const totalBox = document.createElement('div');
-            totalBox.className = 'summary-box';
-            totalBox.onclick = () => openDetails('total_bottom');
-            totalBox.innerHTML = '<div class="summary-title">Всего (См+Ув)</div><div class="summary-value" id="sum_total_bottom">0,0</div>';
-            panel.appendChild(totalBox);
+            // 2. Увязка (blue)
+            const boxBlue = document.createElement('div');
+            boxBlue.className = 'summary-box';
+            boxBlue.onclick = () => openDetails('blue');
+            boxBlue.innerHTML = '<div class="summary-title">Увязка</div><div class="summary-value" id="sum_blue" style="color: #0ea5e9;">0,0</div>';
+            panel.appendChild(boxBlue);
+
+            // 3. Общая сумма Смена + Увязка
+            const boxTotal = document.createElement('div');
+            boxTotal.className = 'summary-box';
+            boxTotal.onclick = () => openDetails('total_bottom');
+            boxTotal.innerHTML = '<div class="summary-title">Всего</div><div class="summary-value" id="sum_total_bottom" style="color: #fff;">0,0</div>';
+            panel.appendChild(boxTotal);
+
+            // 4. Ночь (green)
+            const boxGreen = document.createElement('div');
+            boxGreen.className = 'summary-box';
+            boxGreen.onclick = () => openDetails('green');
+            boxGreen.innerHTML = '<div class="summary-title">Ночь</div><div class="summary-value" id="sum_green" style="color: #22c55e;">0,0</div>';
+            panel.appendChild(boxGreen);
+
+            // 5. Увязка ночь (кастомный тип) - ищем по имени
+            let nightLinkType = shiftTypes.find(t => t.name.toLowerCase().includes('увязка') && t.name.toLowerCase().includes('ночь'));
+            if (nightLinkType) {
+                const boxNightLink = document.createElement('div');
+                boxNightLink.className = 'summary-box';
+                boxNightLink.onclick = () => openDetails(nightLinkType.id);
+                boxNightLink.innerHTML = `<div class="summary-title">${nightLinkType.name}</div><div class="summary-value" id="sum_${nightLinkType.id}" style="color: ${nightLinkType.color};">0,0</div>`;
+                panel.appendChild(boxNightLink);
+            } else {
+                const emptyBox = document.createElement('div');
+                emptyBox.className = 'summary-box';
+                emptyBox.style.visibility = 'hidden';
+                panel.appendChild(emptyBox);
+            }
+
+            // 6. Другая (orange)
+            const boxOrange = document.createElement('div');
+            boxOrange.className = 'summary-box';
+            boxOrange.onclick = () => openDetails('orange');
+            boxOrange.innerHTML = '<div class="summary-title">Другая</div><div class="summary-value" id="sum_orange" style="color: #f97316;">0,0</div>';
+            panel.appendChild(boxOrange);
         }
 
         let touchStartX = 0;
@@ -1580,7 +1609,6 @@
                             sum = d.pieceDetails[pt.id].sum || '';
                             people = d.pieceDetails[pt.id].people || '';
                         } else {
-                            // Для старых данных: пытаемся вытащить сумму из общего поля mySharePiece
                             if (d.pieceSum) sum = d.pieceSum;
                             if (d.piecePeople) people = d.piecePeople;
                         }
