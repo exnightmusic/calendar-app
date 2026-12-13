@@ -32,7 +32,7 @@
             font-family: -apple-system, BlinkMacSystemFont, sans-serif;
             background-color: var(--bg-color);
             color: var(--text-main);
-            padding-bottom: 100px; /* Увеличено для двухрядной панели */
+            padding-bottom: 110px; /* Увеличено под сетку 2x3 */
             overflow-x: hidden;
             position: relative;
         }
@@ -288,6 +288,7 @@
             display: flex;
             flex-direction: column;
             justify-content: center;
+            align-items: center;
         }
         .summary-box:active { transform: scale(0.95); }
         .summary-title { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
@@ -618,7 +619,7 @@
 
         .toast-container {
             position: fixed;
-            bottom: 120px;
+            bottom: 130px;
             left: 50%;
             transform: translateX(-50%);
             z-index: 4000;
@@ -844,17 +845,6 @@
                 </div>
             </div>
 
-            <div class="settings-section-title">📅 Переход типов в дне</div>
-            <div class="bg-settings">
-                <div class="bg-row">
-                    <span class="bg-row-label">Резкость перехода</span>
-                    <div class="range-wrap">
-                        <input type="range" id="dayMixSharpnessRange" min="0" max="100" step="1">
-                        <span class="range-value" id="dayMixSharpnessValue">50%</span>
-                    </div>
-                </div>
-            </div>
-
             <div class="settings-section-title">💰 Типы смен</div>
             <div id="typesList"></div>
             <button class="add-type-btn" onclick="addType()">➕ Добавить тип смены</button>
@@ -933,9 +923,6 @@
             }
         } catch (e) { console.error('Corrupted bgSettings', e); }
 
-        let dayMixSharpness = parseInt(localStorage.getItem('dayMixSharpness') || '50', 10);
-        if (isNaN(dayMixSharpness) || dayMixSharpness < 0 || dayMixSharpness > 100) dayMixSharpness = 50;
-
         const hasLocalShifts = localStorage.getItem('shiftsData') !== null;
         const hasLocalTypes = localStorage.getItem('shiftTypes') !== null;
 
@@ -962,11 +949,6 @@
             root.style.setProperty('--bg-opacity', (bgSettings.opacity / 100).toString());
             root.style.setProperty('--bg-edge-sharpness', bgSettings.edgeSharpness + '%');
             localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
-        }
-        
-        function applyDayMixSharpness() {
-            document.documentElement.style.setProperty('--day-mix-sharpness', dayMixSharpness + '%');
-            localStorage.setItem('dayMixSharpness', String(dayMixSharpness));
         }
 
         function getType(id) { return shiftTypes.find(t => t.id === id) || null; }
@@ -1036,7 +1018,7 @@
                             } else {
                                 sum += d.mySharePiece || 0;
                             }
-                        } else if (t.mode === 'hourly') {
+                        } else if (t.id === 'blue') { // Только Увязка
                             sum += d.totalHourly || 0;
                         }
                     });
@@ -1078,7 +1060,6 @@
             localStorage.setItem('shiftTemplates', localStorage.getItem('shiftTemplates') || '[]');
             localStorage.setItem('accentIndex', String(currentAccent));
             localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
-            localStorage.setItem('dayMixSharpness', String(dayMixSharpness));
         }
 
         function saveToCloudDebounced() {
@@ -1153,7 +1134,6 @@
                 await cloudSetChunked('shiftTemplates', localStorage.getItem('shiftTemplates') || '[]');
                 await cloudSetChunked('accentIndex', String(currentAccent));
                 await cloudSetChunked('bgSettings', JSON.stringify(bgSettings));
-                await cloudSetChunked('dayMixSharpness', String(dayMixSharpness));
                 if (manual) showToast('Сохранено в облако');
             } catch (e) {
                 if (manual) showToast('Ошибка сохранения: ' + (e && e.message ? e.message : 'неизвестно'), 'error');
@@ -1290,21 +1270,22 @@
                 if (data && data.types && data.types.length > 0) {
                     cell.classList.add('has-shift');
                     const types = data.types;
+                    
+                    // Логика деления по диагонали
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
+                    } else if (types.length === 2) {
+                        const c1 = gradientForColor(getTypeColor(types[0]));
+                        const c2 = gradientForColor(getTypeColor(types[1]));
+                        cell.style.background = `linear-gradient(135deg, ${c1} 50%, ${c2} 50%)`;
                     } else {
-                        const sharpness = dayMixSharpness / 100;
+                        // Если больше 2, просто делим по горизонтали
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
                             const start = i * step;
                             const end = (i + 1) * step;
                             const c = getTypeColor(t);
-                            
-                            const mix = (step / 2) * (1 - sharpness);
-                            const mixStart = Math.max(start - mix, 0);
-                            const mixEnd = Math.min(end + mix, 100);
-                            
-                            return `${gradientForColor(c)} ${mixStart}% ${mixEnd}%`;
+                            return `${gradientForColor(c)} ${start}% ${end}%`;
                         }).join(', ');
                         cell.style.background = stops;
                     }
@@ -1342,58 +1323,36 @@
         function renderBottomPanel() {
             const panel = document.getElementById('bottomPanel');
             panel.innerHTML = '';
-
-            // Тут мы создаем сетку 2x3 вручную по порядку
             
-            // 1. Смена (red)
-            const boxRed = document.createElement('div');
-            boxRed.className = 'summary-box';
-            boxRed.onclick = () => openDetails('red');
-            boxRed.innerHTML = '<div class="summary-title">Смена</div><div class="summary-value" id="sum_red" style="color: #ef4444;">0,0</div>';
-            panel.appendChild(boxRed);
-
-            // 2. Увязка (blue)
-            const boxBlue = document.createElement('div');
-            boxBlue.className = 'summary-box';
-            boxBlue.onclick = () => openDetails('blue');
-            boxBlue.innerHTML = '<div class="summary-title">Увязка</div><div class="summary-value" id="sum_blue" style="color: #0ea5e9;">0,0</div>';
-            panel.appendChild(boxBlue);
-
-            // 3. Общая сумма Смена + Увязка
-            const boxTotal = document.createElement('div');
-            boxTotal.className = 'summary-box';
-            boxTotal.onclick = () => openDetails('total_bottom');
-            boxTotal.innerHTML = '<div class="summary-title">Всего</div><div class="summary-value" id="sum_total_bottom" style="color: #fff;">0,0</div>';
-            panel.appendChild(boxTotal);
-
-            // 4. Ночь (green)
-            const boxGreen = document.createElement('div');
-            boxGreen.className = 'summary-box';
-            boxGreen.onclick = () => openDetails('green');
-            boxGreen.innerHTML = '<div class="summary-title">Ночь</div><div class="summary-value" id="sum_green" style="color: #22c55e;">0,0</div>';
-            panel.appendChild(boxGreen);
-
-            // 5. Увязка ночь (кастомный тип) - ищем по имени
+            // Жестко задаем порядок для 6 ячеек
+            const box1 = createSummaryBox('Смена', 'red', '#ef4444');
+            const box2 = createSummaryBox('Увязка', 'blue', '#0ea5e9');
+            const box3 = createSummaryBox('Всего', 'total_bottom', '#fff');
+            
+            // Ищем "Увязка ночь" в кастомных
             let nightLinkType = shiftTypes.find(t => t.name.toLowerCase().includes('увязка') && t.name.toLowerCase().includes('ночь'));
-            if (nightLinkType) {
-                const boxNightLink = document.createElement('div');
-                boxNightLink.className = 'summary-box';
-                boxNightLink.onclick = () => openDetails(nightLinkType.id);
-                boxNightLink.innerHTML = `<div class="summary-title">${nightLinkType.name}</div><div class="summary-value" id="sum_${nightLinkType.id}" style="color: ${nightLinkType.color};">0,0</div>`;
-                panel.appendChild(boxNightLink);
-            } else {
-                const emptyBox = document.createElement('div');
-                emptyBox.className = 'summary-box';
-                emptyBox.style.visibility = 'hidden';
-                panel.appendChild(emptyBox);
-            }
+            let nightLinkId = nightLinkType ? nightLinkType.id : 'night_link_dummy';
+            let nightLinkName = nightLinkType ? nightLinkType.name : 'Увязка ночь';
+            let nightLinkColor = nightLinkType ? nightLinkType.color : '#888888';
 
-            // 6. Другая (orange)
-            const boxOrange = document.createElement('div');
-            boxOrange.className = 'summary-box';
-            boxOrange.onclick = () => openDetails('orange');
-            boxOrange.innerHTML = '<div class="summary-title">Другая</div><div class="summary-value" id="sum_orange" style="color: #f97316;">0,0</div>';
-            panel.appendChild(boxOrange);
+            const box4 = createSummaryBox('Ночь', 'green', '#22c55e');
+            const box5 = createSummaryBox(nightLinkName, nightLinkId, nightLinkColor);
+            const box6 = createSummaryBox('Другая', 'orange', '#f97316');
+
+            panel.appendChild(box1);
+            panel.appendChild(box2);
+            panel.appendChild(box3);
+            panel.appendChild(box4);
+            panel.appendChild(box5);
+            panel.appendChild(box6);
+        }
+
+        function createSummaryBox(title, id, color) {
+            const box = document.createElement('div');
+            box.className = 'summary-box';
+            box.onclick = () => openDetails(id);
+            box.innerHTML = `<div class="summary-title">${title}</div><div class="summary-value" id="sum_${id}" style="color: ${color};">0,0</div>`;
+            return box;
         }
 
         let touchStartX = 0;
@@ -2000,8 +1959,6 @@
             document.getElementById('bgSizeValue').innerText = bgSettings.size + '%';
             document.getElementById('bgOpacityValue').innerText = bgSettings.opacity + '%';
             document.getElementById('bgEdgeSharpnessValue').innerText = bgSettings.edgeSharpness + '%';
-            document.getElementById('dayMixSharpnessRange').value = dayMixSharpness;
-            document.getElementById('dayMixSharpnessValue').innerText = dayMixSharpness + '%';
         }
 
         (function bindBgControls() {
@@ -2010,7 +1967,6 @@
             const size = document.getElementById('bgSizeRange');
             const opac = document.getElementById('bgOpacityRange');
             const edge = document.getElementById('bgEdgeSharpnessRange');
-            const dayMix = document.getElementById('dayMixSharpnessRange');
 
             left.addEventListener('input', () => {
                 bgSettings.left = left.value;
@@ -2039,13 +1995,6 @@
                 document.getElementById('bgEdgeSharpnessValue').innerText = bgSettings.edgeSharpness + '%';
                 applyBgSettings();
                 saveToCloudDebounced();
-            });
-            dayMix.addEventListener('input', () => {
-                dayMixSharpness = parseInt(dayMix.value, 10);
-                document.getElementById('dayMixSharpnessValue').innerText = dayMixSharpness + '%';
-                applyDayMixSharpness();
-                saveToCloudDebounced();
-                renderCalendar(); // Мгновенная перерисовка календаря
             });
         })();
 
@@ -2166,7 +2115,6 @@
                 const tplStr = await cloudGetChunked('shiftTemplates') || await cloudGet('shiftTemplates');
                 const accentStr = await cloudGetChunked('accentIndex') || await cloudGet('accentIndex');
                 const bgStr = await cloudGetChunked('bgSettings') || await cloudGet('bgSettings');
-                const dayMixStr = await cloudGetChunked('dayMixSharpness') || await cloudGet('dayMixSharpness');
 
                 if (dataStr) { shiftsData = migrateData(JSON.parse(dataStr)); }
                 if (typesStr) { shiftTypes = JSON.parse(typesStr); }
@@ -2186,13 +2134,6 @@
                         applyBgSettings();
                     } catch(e) {}
                 }
-                if (dayMixStr != null) {
-                    const val = parseInt(dayMixStr, 10);
-                    if (!isNaN(val) && val >= 0 && val <= 100) {
-                        dayMixSharpness = val;
-                        applyDayMixSharpness();
-                    }
-                }
                 persistLocal();
                 renderAll();
                 renderSettingsTypes();
@@ -2206,7 +2147,6 @@
 
         applyAccent(currentAccent);
         applyBgSettings();
-        applyDayMixSharpness();
         renderAll();
 
         if (!hasLocalShifts || !hasLocalTypes) {
@@ -2239,14 +2179,6 @@
                             if (typeof parsed.edgeSharpness === 'number') bgSettings.edgeSharpness = parsed.edgeSharpness;
                             applyBgSettings();
                         } catch(e) {}
-                    }
-                    const dayMixStr = await cloudGetChunked('dayMixSharpness') || await cloudGet('dayMixSharpness');
-                    if (dayMixStr != null) {
-                        const val = parseInt(dayMixStr, 10);
-                        if (!isNaN(val) && val >= 0 && val <= 100) {
-                            dayMixSharpness = val;
-                            applyDayMixSharpness();
-                        }
                     }
                     persistLocal();
                 } catch (e) {
