@@ -32,7 +32,7 @@
             font-family: -apple-system, BlinkMacSystemFont, sans-serif;
             background-color: var(--bg-color);
             color: var(--text-main);
-            padding-bottom: 110px; /* Увеличено под сетку 2x3 */
+            padding-bottom: 110px; /* Под сетку 2x3 */
             overflow-x: hidden;
             position: relative;
         }
@@ -1271,7 +1271,6 @@
                     cell.classList.add('has-shift');
                     const types = data.types;
                     
-                    // Логика деления по диагонали
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
                     } else if (types.length === 2) {
@@ -1279,7 +1278,6 @@
                         const c2 = gradientForColor(getTypeColor(types[1]));
                         cell.style.background = `linear-gradient(135deg, ${c1} 50%, ${c2} 50%)`;
                     } else {
-                        // Если больше 2, просто делим по горизонтали
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
                             const start = i * step;
@@ -1324,12 +1322,10 @@
             const panel = document.getElementById('bottomPanel');
             panel.innerHTML = '';
             
-            // Жестко задаем порядок для 6 ячеек
             const box1 = createSummaryBox('Смена', 'red', '#ef4444');
             const box2 = createSummaryBox('Увязка', 'blue', '#0ea5e9');
             const box3 = createSummaryBox('Всего', 'total_bottom', '#fff');
             
-            // Ищем "Увязка ночь" в кастомных
             let nightLinkType = shiftTypes.find(t => t.name.toLowerCase().includes('увязка') && t.name.toLowerCase().includes('ночь'));
             let nightLinkId = nightLinkType ? nightLinkType.id : 'night_link_dummy';
             let nightLinkName = nightLinkType ? nightLinkType.name : 'Увязка ночь';
@@ -1751,7 +1747,7 @@
             }
             document.getElementById('monthTotal').innerText = `Общая: ${totalAll.toFixed(2)} р.`;
 
-            // Нижняя общая сумма (Смена + Все почасовые)
+            // Нижняя общая сумма (Смена + Увязка)
             let totalBottom = 0;
             for (const dateStr in shiftsData) {
                 if (!dateStr.startsWith(prefix)) continue;
