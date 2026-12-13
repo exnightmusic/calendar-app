@@ -23,9 +23,6 @@
             --bg-size: 55%;
             --bg-opacity: 0.55;
             --bg-edge-sharpness: 70%;
-            
-            /* Плавность перехода типов в ячейках дня */
-            --day-mix-sharpness: 50%;
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html, body { min-height: 100%; }
@@ -1248,15 +1245,19 @@
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
                     } else {
-                        // Здесь используется резкость градиента дня
-                        const mixSharpness = dayMixSharpness / 100;
+                        // Исправлено: используем dayMixSharpness для градиента
+                        const sharpness = dayMixSharpness / 100;
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
                             const start = i * step;
                             const end = (i + 1) * step;
                             const c = getTypeColor(t);
-                            const mixStart = Math.max(start - (step * (1 - mixSharpness) / 2), 0);
-                            const mixEnd = Math.min(end + (step * (1 - mixSharpness) / 2), 100);
+                            
+                            // Логика перехода: если sharpness == 1 (100%), то переход резкий. Если 0 (0%), то плавный.
+                            const mix = (step / 2) * (1 - sharpness);
+                            const mixStart = Math.max(start - mix, 0);
+                            const mixEnd = Math.min(end + mix, 100);
+                            
                             return `${gradientForColor(c)} ${mixStart}% ${mixEnd}%`;
                         }).join(', ');
                         cell.style.background = stops;
@@ -1296,7 +1297,6 @@
             const panel = document.getElementById('bottomPanel');
             panel.innerHTML = '';
 
-            // Нижняя панель: ВСЕ типы смен, кроме "Выходной"
             shiftTypes.forEach(type => {
                 if (type.mode === 'none') return;
                 const box = document.createElement('div');
@@ -1728,22 +1728,29 @@
             }
             document.getElementById('monthTotal').innerText = `Общая: ${totalAll.toFixed(2)} р.`;
 
-            // Нижняя общая сумма (только Смена + Увязка)
+            // Нижняя общая сумма (Смена + Все почасовые)
             let totalBottom = 0;
             for (const dateStr in shiftsData) {
                 if (!dateStr.startsWith(prefix)) continue;
                 const d = shiftsData[dateStr];
-                let dayTotal = 0;
-                if (d.types) {
-                    if (d.types.includes('red') && d.pieceDetails && d.pieceDetails['red']) {
-                        const pt = d.pieceDetails['red'];
-                        dayTotal += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
+                if (!d.types) continue;
+                
+                d.types.forEach(tid => {
+                    const t = getType(tid);
+                    if (!t) return;
+                    
+                    // Смена (red) - сдельная
+                    if (t.id === 'red') {
+                        if (d.pieceDetails && d.pieceDetails['red']) {
+                            const pt = d.pieceDetails['red'];
+                            totalBottom += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
+                        }
                     }
-                    if (d.types.includes('blue')) {
-                        dayTotal += d.totalHourly || 0;
+                    // Все почасовые (blue и кастомные)
+                    else if (t.mode === 'hourly') {
+                        totalBottom += d.totalHourly || 0;
                     }
-                }
-                totalBottom += dayTotal;
+                });
             }
             const bottomTotalEl = document.getElementById('sum_total_bottom');
             if (bottomTotalEl) bottomTotalEl.innerText = totalBottom.toFixed(1);
@@ -1774,13 +1781,18 @@
                         amount = d.totalAmount || 0;
                     } else {
                         if (d.types) {
-                            if (d.types.includes('red') && d.pieceDetails && d.pieceDetails['red']) {
-                                const pt = d.pieceDetails['red'];
-                                amount += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
-                            }
-                            if (d.types.includes('blue')) {
-                                amount += d.totalHourly || 0;
-                            }
+                            d.types.forEach(tid => {
+                                const t = getType(tid);
+                                if (!t) return;
+                                if (t.id === 'red') {
+                                    if (d.pieceDetails && d.pieceDetails['red']) {
+                                        const pt = d.pieceDetails['red'];
+                                        amount += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
+                                    }
+                                } else if (t.mode === 'hourly') {
+                                    amount += d.totalHourly || 0;
+                                }
+                            });
                         }
                     }
                     if (!amount) continue;
