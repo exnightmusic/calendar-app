@@ -17,7 +17,6 @@
             --accent2: #a855f7;
             --gradient: linear-gradient(135deg, #0ea5e9, #a855f7);
 
-            /* Фон: настраиваемые параметры */
             --bg-left-color: #0ea5e9;
             --bg-right-color: #ef4444;
             --bg-size: 55%;
@@ -37,7 +36,6 @@
             position: relative;
         }
 
-        /* ===== ФОН ===== */
         .bg-layer {
             position: fixed;
             inset: 0;
@@ -74,7 +72,6 @@
             );
         }
 
-        /* ===== HEADER ===== */
         .header { text-align: center; margin-bottom: 15px; }
         .month-title {
             font-size: 24px;
@@ -145,7 +142,6 @@
         }
         .weekend-label { color: rgba(239, 68, 68, 0.7); }
 
-        /* ===== Календарь ===== */
         .calendar-viewport {
             width: 100%;
             overflow: hidden;
@@ -260,7 +256,6 @@
             pointer-events: none;
         }
 
-        /* ===== Нижняя панель (Сетка 2x3) ===== */
         .bottom-panel {
             position: fixed;
             bottom: 0; left: 0;
@@ -294,7 +289,6 @@
         .summary-title { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
         .summary-value { font-size: 14px; font-weight: bold; margin-top: 2px; }
 
-        /* ===== Модалки ===== */
         .modal-overlay {
             display: none;
             position: fixed;
@@ -700,7 +694,6 @@
         .confirm-ok { background: var(--gradient); color: white; }
         .confirm-ok.danger { background: linear-gradient(135deg, #ef4444, #dc2626); }
 
-        /* Стили для динамических блоков оплаты */
         .payment-block {
             background: rgba(255,255,255,0.03);
             border: 1px solid rgba(255,255,255,0.1);
@@ -867,7 +860,6 @@
     </div>
 
     <script>
-        // Сначала объявляем базовые функции и константы, чтобы избежать ReferenceError
         const DEFAULT_TYPES = [
             { id: 'red',    name: 'Смена',    color: '#ef4444', mode: 'piece',  builtin: true },
             { id: 'blue',   name: 'Увязка',   color: '#0ea5e9', mode: 'hourly', builtin: true },
@@ -889,7 +881,6 @@
         function getType(id) { return shiftTypes.find(t => t.id === id) || null; }
         function getTypeColor(id) { const t = getType(id); return t ? t.color : '#888888'; }
 
-        // Теперь остальной код
         const PALETTE = [
             { name: 'Синий',       a: '#0ea5e9', b: '#a855f7' },
             { name: 'Зелёный',     a: '#22c55e', b: '#0ea5e9' },
@@ -1002,6 +993,7 @@
                 const d = data[dateStr];
                 if (!d) continue;
                 
+                // Если есть старые данные в pieceSum, переносим в pieceDetails
                 if (d.types && d.types.length > 0 && !d.pieceDetails) {
                     d.pieceDetails = {};
                     d.types.forEach(typeId => {
@@ -1290,18 +1282,19 @@
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
                     } else if (types.length === 2) {
+                        // Используем градиенты, но обрезаем под углом для совпадения цветов
                         const c1 = getTypeColor(types[0]);
                         const c2 = getTypeColor(types[1]);
-                        cell.style.background = `linear-gradient(135deg, ${c1} 50%, ${c2} 50%)`;
+                        cell.style.background = `linear-gradient(135deg, ${gradientForColor(c1)} 50%, ${gradientForColor(c2)} 50%)`;
                     } else {
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
                             const start = i * step;
                             const end = (i + 1) * step;
                             const c = getTypeColor(t);
-                            return `${c} ${start}% ${end}%`;
+                            return `${gradientForColor(c)} ${start}% ${end}%`;
                         }).join(', ');
-                        cell.style.background = `linear-gradient(180deg, ${stops})`;
+                        cell.style.background = stops;
                     }
 
                     if (data.note && data.note.trim()) {
