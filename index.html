@@ -23,6 +23,9 @@
             --bg-size: 55%;
             --bg-opacity: 0.55;
             --bg-edge-sharpness: 70%;
+            
+            /* Плавность перехода типов в ячейках дня */
+            --day-mix-sharpness: 50%;
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html, body { min-height: 100%; }
@@ -835,10 +838,21 @@
                     </div>
                 </div>
                 <div class="bg-row">
-                    <span class="bg-row-label">Резкость переходов</span>
+                    <span class="bg-row-label">Резкость краев фона</span>
                     <div class="range-wrap">
-                        <input type="range" id="bgSharpnessRange" min="10" max="90" step="1">
-                        <span class="range-value" id="bgSharpnessValue">70%</span>
+                        <input type="range" id="bgEdgeSharpnessRange" min="10" max="90" step="1">
+                        <span class="range-value" id="bgEdgeSharpnessValue">70%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-section-title">📅 Переход типов в дне</div>
+            <div class="bg-settings">
+                <div class="bg-row">
+                    <span class="bg-row-label">Резкость перехода</span>
+                    <div class="range-wrap">
+                        <input type="range" id="dayMixSharpnessRange" min="0" max="100" step="1">
+                        <span class="range-value" id="dayMixSharpnessValue">50%</span>
                     </div>
                 </div>
             </div>
@@ -908,7 +922,7 @@
         let currentAccent = parseInt(localStorage.getItem('accentIndex') || '0', 10);
         if (isNaN(currentAccent) || currentAccent < 0 || currentAccent >= PALETTE.length) currentAccent = 0;
 
-        let bgSettings = { left: '#0ea5e9', right: '#ef4444', size: 55, opacity: 55, sharpness: 70 };
+        let bgSettings = { left: '#0ea5e9', right: '#ef4444', size: 55, opacity: 55, edgeSharpness: 70 };
         try {
             const stored = localStorage.getItem('bgSettings');
             if (stored) {
@@ -917,9 +931,12 @@
                 if (parsed.right) bgSettings.right = parsed.right;
                 if (typeof parsed.size === 'number') bgSettings.size = parsed.size;
                 if (typeof parsed.opacity === 'number') bgSettings.opacity = parsed.opacity;
-                if (typeof parsed.sharpness === 'number') bgSettings.sharpness = parsed.sharpness;
+                if (typeof parsed.edgeSharpness === 'number') bgSettings.edgeSharpness = parsed.edgeSharpness;
             }
         } catch (e) { console.error('Corrupted bgSettings', e); }
+
+        let dayMixSharpness = parseInt(localStorage.getItem('dayMixSharpness') || '50', 10);
+        if (isNaN(dayMixSharpness) || dayMixSharpness < 0 || dayMixSharpness > 100) dayMixSharpness = 50;
 
         const hasLocalShifts = localStorage.getItem('shiftsData') !== null;
         const hasLocalTypes = localStorage.getItem('shiftTypes') !== null;
@@ -945,8 +962,13 @@
             root.style.setProperty('--bg-right-color', bgSettings.right);
             root.style.setProperty('--bg-size', bgSettings.size + '%');
             root.style.setProperty('--bg-opacity', (bgSettings.opacity / 100).toString());
-            root.style.setProperty('--bg-edge-sharpness', bgSettings.sharpness + '%');
+            root.style.setProperty('--bg-edge-sharpness', bgSettings.edgeSharpness + '%');
             localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
+        }
+        
+        function applyDayMixSharpness() {
+            document.documentElement.style.setProperty('--day-mix-sharpness', dayMixSharpness + '%');
+            localStorage.setItem('dayMixSharpness', String(dayMixSharpness));
         }
 
         function getType(id) { return shiftTypes.find(t => t.id === id) || null; }
@@ -1011,6 +1033,7 @@
             localStorage.setItem('shiftTemplates', localStorage.getItem('shiftTemplates') || '[]');
             localStorage.setItem('accentIndex', String(currentAccent));
             localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
+            localStorage.setItem('dayMixSharpness', String(dayMixSharpness));
         }
 
         function saveToCloudDebounced() {
@@ -1085,6 +1108,7 @@
                 await cloudSetChunked('shiftTemplates', localStorage.getItem('shiftTemplates') || '[]');
                 await cloudSetChunked('accentIndex', String(currentAccent));
                 await cloudSetChunked('bgSettings', JSON.stringify(bgSettings));
+                await cloudSetChunked('dayMixSharpness', String(dayMixSharpness));
                 if (manual) showToast('Сохранено в облако');
             } catch (e) {
                 if (manual) showToast('Ошибка сохранения: ' + (e && e.message ? e.message : 'неизвестно'), 'error');
@@ -1224,16 +1248,15 @@
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
                     } else {
-                        // Здесь используется резкость градиента (для ячеек с несколькими типами)
-                        const sharpness = bgSettings.sharpness / 100;
+                        // Здесь используется резкость градиента дня
+                        const mixSharpness = dayMixSharpness / 100;
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
                             const start = i * step;
                             const end = (i + 1) * step;
                             const c = getTypeColor(t);
-                            // Смещаем границы для создания более резкого или плавного перехода
-                            const mixStart = Math.max(start - (step * (1 - sharpness) / 2), 0);
-                            const mixEnd = Math.min(end + (step * (1 - sharpness) / 2), 100);
+                            const mixStart = Math.max(start - (step * (1 - mixSharpness) / 2), 0);
+                            const mixEnd = Math.min(end + (step * (1 - mixSharpness) / 2), 100);
                             return `${gradientForColor(c)} ${mixStart}% ${mixEnd}%`;
                         }).join(', ');
                         cell.style.background = stops;
@@ -1273,10 +1296,9 @@
             const panel = document.getElementById('bottomPanel');
             panel.innerHTML = '';
 
-            // Нижняя панель: только "Смена" и "Увязка"
-            const filteredTypes = shiftTypes.filter(t => t.id === 'red' || t.id === 'blue');
-            
-            filteredTypes.forEach(type => {
+            // Нижняя панель: ВСЕ типы смен, кроме "Выходной"
+            shiftTypes.forEach(type => {
+                if (type.mode === 'none') return;
                 const box = document.createElement('div');
                 box.className = 'summary-box';
                 box.onclick = () => openDetails(type.id);
@@ -1295,8 +1317,8 @@
 
             const totalBox = document.createElement('div');
             totalBox.className = 'summary-box';
-            totalBox.onclick = () => openDetails('total');
-            totalBox.innerHTML = '<div class="summary-title">Всего</div><div class="summary-value" id="sum_total">0,0</div>';
+            totalBox.onclick = () => openDetails('total_bottom');
+            totalBox.innerHTML = '<div class="summary-title">Всего (См+Ув)</div><div class="summary-value" id="sum_total_bottom">0,0</div>';
             panel.appendChild(totalBox);
         }
 
@@ -1698,14 +1720,33 @@
                 if (el) el.innerText = sum.toFixed(1);
             });
 
-            let total = 0;
+            // Верхняя общая сумма (за все типы)
+            let totalAll = 0;
             for (const dateStr in shiftsData) {
                 if (!dateStr.startsWith(prefix)) continue;
-                total += shiftsData[dateStr].totalAmount || 0;
+                totalAll += shiftsData[dateStr].totalAmount || 0;
             }
-            const el = document.getElementById('sum_total');
-            if (el) el.innerText = total.toFixed(1);
-            document.getElementById('monthTotal').innerText = `Общая: ${total.toFixed(2)} р.`;
+            document.getElementById('monthTotal').innerText = `Общая: ${totalAll.toFixed(2)} р.`;
+
+            // Нижняя общая сумма (только Смена + Увязка)
+            let totalBottom = 0;
+            for (const dateStr in shiftsData) {
+                if (!dateStr.startsWith(prefix)) continue;
+                const d = shiftsData[dateStr];
+                let dayTotal = 0;
+                if (d.types) {
+                    if (d.types.includes('red') && d.pieceDetails && d.pieceDetails['red']) {
+                        const pt = d.pieceDetails['red'];
+                        dayTotal += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
+                    }
+                    if (d.types.includes('blue')) {
+                        dayTotal += d.totalHourly || 0;
+                    }
+                }
+                totalBottom += dayTotal;
+            }
+            const bottomTotalEl = document.getElementById('sum_total_bottom');
+            if (bottomTotalEl) bottomTotalEl.innerText = totalBottom.toFixed(1);
         }
 
         function getMonthPrefix() { return `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`; }
@@ -1721,15 +1762,30 @@
             const items = [];
             let total = 0;
 
-            if (typeId === 'total') {
-                title = 'Всего';
+            if (typeId === 'total' || typeId === 'total_bottom') {
+                title = typeId === 'total' ? 'Всего (полная)' : 'Всего (Смена + Увязка)';
                 for (const dateStr in shiftsData) {
                     if (!dateStr.startsWith(prefix)) continue;
                     if (dateStr > todayStr) continue;
                     const d = shiftsData[dateStr];
-                    if (!d.totalAmount) continue;
-                    items.push({ day: parseInt(dateStr.split('-')[2]), amount: d.totalAmount, detail: '' });
-                    total += d.totalAmount;
+                    
+                    let amount = 0;
+                    if (typeId === 'total') {
+                        amount = d.totalAmount || 0;
+                    } else {
+                        if (d.types) {
+                            if (d.types.includes('red') && d.pieceDetails && d.pieceDetails['red']) {
+                                const pt = d.pieceDetails['red'];
+                                amount += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
+                            }
+                            if (d.types.includes('blue')) {
+                                amount += d.totalHourly || 0;
+                            }
+                        }
+                    }
+                    if (!amount) continue;
+                    items.push({ day: parseInt(dateStr.split('-')[2]), amount, detail: '' });
+                    total += amount;
                 }
             } else {
                 const type = getType(typeId);
@@ -1904,10 +1960,12 @@
             document.getElementById('bgRightColor').value = bgSettings.right;
             document.getElementById('bgSizeRange').value = bgSettings.size;
             document.getElementById('bgOpacityRange').value = bgSettings.opacity;
-            document.getElementById('bgSharpnessRange').value = bgSettings.sharpness;
+            document.getElementById('bgEdgeSharpnessRange').value = bgSettings.edgeSharpness;
             document.getElementById('bgSizeValue').innerText = bgSettings.size + '%';
             document.getElementById('bgOpacityValue').innerText = bgSettings.opacity + '%';
-            document.getElementById('bgSharpnessValue').innerText = bgSettings.sharpness + '%';
+            document.getElementById('bgEdgeSharpnessValue').innerText = bgSettings.edgeSharpness + '%';
+            document.getElementById('dayMixSharpnessRange').value = dayMixSharpness;
+            document.getElementById('dayMixSharpnessValue').innerText = dayMixSharpness + '%';
         }
 
         (function bindBgControls() {
@@ -1915,7 +1973,8 @@
             const right = document.getElementById('bgRightColor');
             const size = document.getElementById('bgSizeRange');
             const opac = document.getElementById('bgOpacityRange');
-            const sharp = document.getElementById('bgSharpnessRange');
+            const edge = document.getElementById('bgEdgeSharpnessRange');
+            const dayMix = document.getElementById('dayMixSharpnessRange');
 
             left.addEventListener('input', () => {
                 bgSettings.left = left.value;
@@ -1939,12 +1998,18 @@
                 applyBgSettings();
                 saveToCloudDebounced();
             });
-            sharp.addEventListener('input', () => {
-                bgSettings.sharpness = parseInt(sharp.value, 10);
-                document.getElementById('bgSharpnessValue').innerText = bgSettings.sharpness + '%';
+            edge.addEventListener('input', () => {
+                bgSettings.edgeSharpness = parseInt(edge.value, 10);
+                document.getElementById('bgEdgeSharpnessValue').innerText = bgSettings.edgeSharpness + '%';
                 applyBgSettings();
                 saveToCloudDebounced();
-                renderCalendar(); // Перерисовываем календарь, чтобы применить резкость к ячейкам
+            });
+            dayMix.addEventListener('input', () => {
+                dayMixSharpness = parseInt(dayMix.value, 10);
+                document.getElementById('dayMixSharpnessValue').innerText = dayMixSharpness + '%';
+                applyDayMixSharpness();
+                saveToCloudDebounced();
+                renderCalendar();
             });
         })();
 
@@ -2065,6 +2130,7 @@
                 const tplStr = await cloudGetChunked('shiftTemplates') || await cloudGet('shiftTemplates');
                 const accentStr = await cloudGetChunked('accentIndex') || await cloudGet('accentIndex');
                 const bgStr = await cloudGetChunked('bgSettings') || await cloudGet('bgSettings');
+                const dayMixStr = await cloudGetChunked('dayMixSharpness') || await cloudGet('dayMixSharpness');
 
                 if (dataStr) { shiftsData = migrateData(JSON.parse(dataStr)); }
                 if (typesStr) { shiftTypes = JSON.parse(typesStr); }
@@ -2080,9 +2146,16 @@
                         if (parsed.right) bgSettings.right = parsed.right;
                         if (typeof parsed.size === 'number') bgSettings.size = parsed.size;
                         if (typeof parsed.opacity === 'number') bgSettings.opacity = parsed.opacity;
-                        if (typeof parsed.sharpness === 'number') bgSettings.sharpness = parsed.sharpness;
+                        if (typeof parsed.edgeSharpness === 'number') bgSettings.edgeSharpness = parsed.edgeSharpness;
                         applyBgSettings();
                     } catch(e) {}
+                }
+                if (dayMixStr != null) {
+                    const val = parseInt(dayMixStr, 10);
+                    if (!isNaN(val) && val >= 0 && val <= 100) {
+                        dayMixSharpness = val;
+                        applyDayMixSharpness();
+                    }
                 }
                 persistLocal();
                 renderAll();
@@ -2097,6 +2170,7 @@
 
         applyAccent(currentAccent);
         applyBgSettings();
+        applyDayMixSharpness();
         renderAll();
 
         if (!hasLocalShifts || !hasLocalTypes) {
@@ -2126,9 +2200,17 @@
                             if (parsed.right) bgSettings.right = parsed.right;
                             if (typeof parsed.size === 'number') bgSettings.size = parsed.size;
                             if (typeof parsed.opacity === 'number') bgSettings.opacity = parsed.opacity;
-                            if (typeof parsed.sharpness === 'number') bgSettings.sharpness = parsed.sharpness;
+                            if (typeof parsed.edgeSharpness === 'number') bgSettings.edgeSharpness = parsed.edgeSharpness;
                             applyBgSettings();
                         } catch(e) {}
+                    }
+                    const dayMixStr = await cloudGetChunked('dayMixSharpness') || await cloudGet('dayMixSharpness');
+                    if (dayMixStr != null) {
+                        const val = parseInt(dayMixStr, 10);
+                        if (!isNaN(val) && val >= 0 && val <= 100) {
+                            dayMixSharpness = val;
+                            applyDayMixSharpness();
+                        }
                     }
                     persistLocal();
                 } catch (e) {
