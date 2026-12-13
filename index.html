@@ -1253,7 +1253,7 @@
                             const end = (i + 1) * step;
                             const c = getTypeColor(t);
                             
-                            // Логика перехода: если sharpness == 1 (100%), то переход резкий. Если 0 (0%), то плавный.
+                            // Если sharpness = 1 (100%), переход резкий. Если 0, переход плавный.
                             const mix = (step / 2) * (1 - sharpness);
                             const mixStart = Math.max(start - mix, 0);
                             const mixEnd = Math.min(end + mix, 100);
