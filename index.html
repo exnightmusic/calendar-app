@@ -22,6 +22,7 @@
             --bg-right-color: #ef4444;
             --bg-size: 55%;
             --bg-opacity: 0.55;
+            --bg-edge-sharpness: 70%;
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html, body { min-height: 100%; }
@@ -36,7 +37,7 @@
             position: relative;
         }
 
-        /* ===== ФОН: две вертикальные полосы по краям (более резкие) ===== */
+        /* ===== ФОН ===== */
         .bg-layer {
             position: fixed;
             inset: 0;
@@ -59,7 +60,7 @@
             background: linear-gradient(
                 to right,
                 var(--bg-left-color) 0%,
-                var(--bg-left-color) 70%,
+                var(--bg-left-color) var(--bg-edge-sharpness),
                 transparent 100%
             );
         }
@@ -68,7 +69,7 @@
             background: linear-gradient(
                 to left,
                 var(--bg-right-color) 0%,
-                var(--bg-right-color) 70%,
+                var(--bg-right-color) var(--bg-edge-sharpness),
                 transparent 100%
             );
         }
@@ -259,6 +260,7 @@
             pointer-events: none;
         }
 
+        /* ===== Нижняя панель ===== */
         .bottom-panel {
             position: fixed;
             bottom: 0; left: 0;
@@ -290,6 +292,7 @@
         .summary-title { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
         .summary-value { font-size: 14px; font-weight: bold; margin-top: 2px; }
 
+        /* ===== Модалки ===== */
         .modal-overlay {
             display: none;
             position: fixed;
@@ -764,9 +767,8 @@
             <div style="font-size: 14px; margin-bottom: 10px; font-weight: bold;">Тип смены (можно несколько):</div>
             <div class="shift-types" id="shiftTypesContainer"></div>
 
-            <!-- Контейнер для динамических полей оплаты -->
             <div id="paymentFieldsContainer">
-                <!-- Сюда будут рендериться блоки в зависимости от выбранных типов -->
+                <!-- Сюда будут рендериться блоки -->
             </div>
 
             <div class="input-group" style="margin-top: 20px;">
@@ -830,6 +832,13 @@
                     <div class="range-wrap">
                         <input type="range" id="bgOpacityRange" min="5" max="100" step="1">
                         <span class="range-value" id="bgOpacityValue">55%</span>
+                    </div>
+                </div>
+                <div class="bg-row">
+                    <span class="bg-row-label">Резкость переходов</span>
+                    <div class="range-wrap">
+                        <input type="range" id="bgSharpnessRange" min="10" max="90" step="1">
+                        <span class="range-value" id="bgSharpnessValue">70%</span>
                     </div>
                 </div>
             </div>
@@ -899,7 +908,7 @@
         let currentAccent = parseInt(localStorage.getItem('accentIndex') || '0', 10);
         if (isNaN(currentAccent) || currentAccent < 0 || currentAccent >= PALETTE.length) currentAccent = 0;
 
-        let bgSettings = { left: '#0ea5e9', right: '#ef4444', size: 55, opacity: 55 };
+        let bgSettings = { left: '#0ea5e9', right: '#ef4444', size: 55, opacity: 55, sharpness: 70 };
         try {
             const stored = localStorage.getItem('bgSettings');
             if (stored) {
@@ -908,6 +917,7 @@
                 if (parsed.right) bgSettings.right = parsed.right;
                 if (typeof parsed.size === 'number') bgSettings.size = parsed.size;
                 if (typeof parsed.opacity === 'number') bgSettings.opacity = parsed.opacity;
+                if (typeof parsed.sharpness === 'number') bgSettings.sharpness = parsed.sharpness;
             }
         } catch (e) { console.error('Corrupted bgSettings', e); }
 
@@ -935,6 +945,7 @@
             root.style.setProperty('--bg-right-color', bgSettings.right);
             root.style.setProperty('--bg-size', bgSettings.size + '%');
             root.style.setProperty('--bg-opacity', (bgSettings.opacity / 100).toString());
+            root.style.setProperty('--bg-edge-sharpness', bgSettings.sharpness + '%');
             localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
         }
 
@@ -1213,10 +1224,17 @@
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
                     } else {
+                        // Здесь используется резкость градиента (для ячеек с несколькими типами)
+                        const sharpness = bgSettings.sharpness / 100;
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
+                            const start = i * step;
+                            const end = (i + 1) * step;
                             const c = getTypeColor(t);
-                            return `${gradientForColor(c)} ${i*step}% ${(i+1)*step}%`;
+                            // Смещаем границы для создания более резкого или плавного перехода
+                            const mixStart = Math.max(start - (step * (1 - sharpness) / 2), 0);
+                            const mixEnd = Math.min(end + (step * (1 - sharpness) / 2), 100);
+                            return `${gradientForColor(c)} ${mixStart}% ${mixEnd}%`;
                         }).join(', ');
                         cell.style.background = stops;
                     }
@@ -1255,8 +1273,10 @@
             const panel = document.getElementById('bottomPanel');
             panel.innerHTML = '';
 
-            shiftTypes.forEach(type => {
-                if (type.mode === 'none') return;
+            // Нижняя панель: только "Смена" и "Увязка"
+            const filteredTypes = shiftTypes.filter(t => t.id === 'red' || t.id === 'blue');
+            
+            filteredTypes.forEach(type => {
                 const box = document.createElement('div');
                 box.className = 'summary-box';
                 box.onclick = () => openDetails(type.id);
@@ -1359,7 +1379,7 @@
             }
 
             renderTypeButtons(activeIds);
-            renderPaymentFields(); // Отрисовываем блоки
+            renderPaymentFields();
             
             const btn = document.getElementById('btnSave');
             btn.classList.remove('saving');
@@ -1420,7 +1440,7 @@
                 btn.style.color = '';
             }
             
-            renderPaymentFields(); // Перерисовываем поля при смене типа
+            renderPaymentFields();
             
             const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
             updateModalHeader(activeIds);
@@ -1431,7 +1451,6 @@
             const container = document.getElementById('paymentFieldsContainer');
             const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
             
-            // Сохраняем текущие введенные данные, чтобы не потерять их при переключении чекбоксов
             const savedData = {};
             container.querySelectorAll('input').forEach(input => {
                 if (input.dataset.typeId) {
@@ -1448,7 +1467,6 @@
             const hasHourly = activeTypes.some(t => t.mode === 'hourly');
             const hasPiece = activeTypes.some(t => t.mode === 'piece');
 
-            // Блок почасовой оплаты (один на день)
             if (hasHourly) {
                 let start = '', end = '', rate = '11.5';
                 
@@ -1484,7 +1502,6 @@
                 container.appendChild(block);
             }
 
-            // Блоки сдельной оплаты (свой для каждого типа)
             if (hasPiece) {
                 const pieceTypes = activeTypes.filter(t => t.mode === 'piece');
                 pieceTypes.forEach((pt) => {
@@ -1590,7 +1607,6 @@
                 totalAmount: 0
             };
 
-            // Собираем почасовые данные
             if (hasHourly) {
                 const rateInput = document.querySelector('input[data-type-id="hourly"][data-field="rate"]');
                 const startInput = document.querySelector('input[data-type-id="hourly"][data-field="startTime"]');
@@ -1612,7 +1628,6 @@
                 }
             }
 
-            // Собираем сдельные данные
             if (hasPiece) {
                 const pieceTypes = activeTypes.filter(t => t.mode === 'piece');
                 pieceTypes.forEach(pt => {
@@ -1781,7 +1796,7 @@
             document.getElementById('detailsModal').classList.remove('active');
         }
 
-        // ===== Шаблоны (оставил логику) =====
+        // ===== Шаблоны =====
         function getTemplates() { return JSON.parse(localStorage.getItem('shiftTemplates') || '[]'); }
         function setTemplates(list) {
             localStorage.setItem('shiftTemplates', JSON.stringify(list));
@@ -1889,8 +1904,10 @@
             document.getElementById('bgRightColor').value = bgSettings.right;
             document.getElementById('bgSizeRange').value = bgSettings.size;
             document.getElementById('bgOpacityRange').value = bgSettings.opacity;
+            document.getElementById('bgSharpnessRange').value = bgSettings.sharpness;
             document.getElementById('bgSizeValue').innerText = bgSettings.size + '%';
             document.getElementById('bgOpacityValue').innerText = bgSettings.opacity + '%';
+            document.getElementById('bgSharpnessValue').innerText = bgSettings.sharpness + '%';
         }
 
         (function bindBgControls() {
@@ -1898,6 +1915,7 @@
             const right = document.getElementById('bgRightColor');
             const size = document.getElementById('bgSizeRange');
             const opac = document.getElementById('bgOpacityRange');
+            const sharp = document.getElementById('bgSharpnessRange');
 
             left.addEventListener('input', () => {
                 bgSettings.left = left.value;
@@ -1920,6 +1938,13 @@
                 document.getElementById('bgOpacityValue').innerText = bgSettings.opacity + '%';
                 applyBgSettings();
                 saveToCloudDebounced();
+            });
+            sharp.addEventListener('input', () => {
+                bgSettings.sharpness = parseInt(sharp.value, 10);
+                document.getElementById('bgSharpnessValue').innerText = bgSettings.sharpness + '%';
+                applyBgSettings();
+                saveToCloudDebounced();
+                renderCalendar(); // Перерисовываем календарь, чтобы применить резкость к ячейкам
             });
         })();
 
@@ -2055,6 +2080,7 @@
                         if (parsed.right) bgSettings.right = parsed.right;
                         if (typeof parsed.size === 'number') bgSettings.size = parsed.size;
                         if (typeof parsed.opacity === 'number') bgSettings.opacity = parsed.opacity;
+                        if (typeof parsed.sharpness === 'number') bgSettings.sharpness = parsed.sharpness;
                         applyBgSettings();
                     } catch(e) {}
                 }
@@ -2100,6 +2126,7 @@
                             if (parsed.right) bgSettings.right = parsed.right;
                             if (typeof parsed.size === 'number') bgSettings.size = parsed.size;
                             if (typeof parsed.opacity === 'number') bgSettings.opacity = parsed.opacity;
+                            if (typeof parsed.sharpness === 'number') bgSettings.sharpness = parsed.sharpness;
                             applyBgSettings();
                         } catch(e) {}
                     }
