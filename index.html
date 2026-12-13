@@ -1020,6 +1020,53 @@
             return data;
         }
 
+        // Универсальная функция для вычисления суммы дня
+        function calculateAmountForDay(d, typeId) {
+            if (typeId === 'total_bottom') {
+                let sum = 0;
+                if (d.types) {
+                    d.types.forEach(tid => {
+                        const t = getType(tid);
+                        if (!t) return;
+                        if (t.id === 'red') {
+                            if (d.pieceDetails && d.pieceDetails['red']) {
+                                const pt = d.pieceDetails['red'];
+                                sum += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
+                            } else {
+                                sum += d.mySharePiece || 0;
+                            }
+                        } else if (t.mode === 'hourly') {
+                            sum += d.totalHourly || 0;
+                        }
+                    });
+                }
+                return sum;
+            }
+            
+            if (typeId === 'total') {
+                return d.totalAmount || 0;
+            }
+
+            const type = getType(typeId);
+            if (!type) return 0;
+            
+            if (!d.types || !d.types.includes(typeId)) return 0;
+
+            if (type.mode === 'hourly') {
+                return d.totalHourly || 0;
+            } else if (type.mode === 'piece') {
+                if (d.pieceDetails && d.pieceDetails[typeId]) {
+                    const pt = d.pieceDetails[typeId];
+                    const s = parseFloat(pt.sum) || 0;
+                    const p = parseInt(pt.people) || 1;
+                    return s / p;
+                } else {
+                    return d.mySharePiece || 0;
+                }
+            }
+            return 0;
+        }
+
         let saveTimer = null;
         let savingInFlight = false;
         let pendingSaveAgain = false;
@@ -1245,7 +1292,6 @@
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
                     } else {
-                        // Исправлено: используем dayMixSharpness для градиента
                         const sharpness = dayMixSharpness / 100;
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
@@ -1253,7 +1299,6 @@
                             const end = (i + 1) * step;
                             const c = getTypeColor(t);
                             
-                            // Если sharpness = 1 (100%), переход резкий. Если 0, переход плавный.
                             const mix = (step / 2) * (1 - sharpness);
                             const mixStart = Math.max(start - mix, 0);
                             const mixEnd = Math.min(end + mix, 100);
@@ -1705,20 +1750,7 @@
                 for (const dateStr in shiftsData) {
                     if (!dateStr.startsWith(prefix)) continue;
                     const d = shiftsData[dateStr];
-                    if (!d.types || !d.types.includes(type.id)) continue;
-                    
-                    if (type.mode === 'hourly') {
-                        sum += d.totalHourly || 0;
-                    } else if (type.mode === 'piece') {
-                        if (d.pieceDetails && d.pieceDetails[type.id]) {
-                            const pt = d.pieceDetails[type.id];
-                            const s = parseFloat(pt.sum) || 0;
-                            const p = parseInt(pt.people) || 1;
-                            sum += s / p;
-                        } else {
-                            sum += d.mySharePiece || 0;
-                        }
-                    }
+                    sum += calculateAmountForDay(d, type.id);
                 }
                 const el = document.getElementById('sum_' + type.id);
                 if (el) el.innerText = sum.toFixed(1);
@@ -1736,27 +1768,7 @@
             let totalBottom = 0;
             for (const dateStr in shiftsData) {
                 if (!dateStr.startsWith(prefix)) continue;
-                const d = shiftsData[dateStr];
-                if (!d.types) continue;
-                
-                d.types.forEach(tid => {
-                    const t = getType(tid);
-                    if (!t) return;
-                    
-                    // Смена (red) - сдельная
-                    if (t.id === 'red') {
-                        if (d.pieceDetails && d.pieceDetails['red']) {
-                            const pt = d.pieceDetails['red'];
-                            totalBottom += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
-                        } else {
-                            totalBottom += d.mySharePiece || 0;
-                        }
-                    }
-                    // Все почасовые (blue и кастомные)
-                    else if (t.mode === 'hourly') {
-                        totalBottom += d.totalHourly || 0;
-                    }
-                });
+                totalBottom += calculateAmountForDay(shiftsData[dateStr], 'total_bottom');
             }
             const bottomTotalEl = document.getElementById('sum_total_bottom');
             if (bottomTotalEl) bottomTotalEl.innerText = totalBottom.toFixed(1);
@@ -1781,28 +1793,7 @@
                     if (!dateStr.startsWith(prefix)) continue;
                     if (dateStr > todayStr) continue;
                     const d = shiftsData[dateStr];
-                    
-                    let amount = 0;
-                    if (typeId === 'total') {
-                        amount = d.totalAmount || 0;
-                    } else {
-                        if (d.types) {
-                            d.types.forEach(tid => {
-                                const t = getType(tid);
-                                if (!t) return;
-                                if (t.id === 'red') {
-                                    if (d.pieceDetails && d.pieceDetails['red']) {
-                                        const pt = d.pieceDetails['red'];
-                                        amount += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
-                                    } else {
-                                        amount += d.mySharePiece || 0;
-                                    }
-                                } else if (t.mode === 'hourly') {
-                                    amount += d.totalHourly || 0;
-                                }
-                            });
-                        }
-                    }
+                    const amount = calculateAmountForDay(d, typeId);
                     if (!amount) continue;
                     items.push({ day: parseInt(dateStr.split('-')[2]), amount, detail: '' });
                     total += amount;
@@ -1817,10 +1808,8 @@
                     const d = shiftsData[dateStr];
                     if (!d.types || !d.types.includes(typeId)) continue;
 
-                    let amount = 0;
                     let detail = '';
                     if (type.mode === 'hourly') {
-                        amount = d.totalHourly || 0;
                         const parts = [];
                         if (d.startTime && d.endTime) parts.push(`${d.startTime}–${d.endTime}`);
                         if (d.hours) parts.push(`${d.hours.toFixed(1)} ч`);
@@ -1831,14 +1820,13 @@
                             const pt = d.pieceDetails[typeId];
                             const s = parseFloat(pt.sum) || 0;
                             const p = parseInt(pt.people) || 1;
-                            amount = s / p;
                             detail = `Общая ${s} р. · ${p} чел.`;
                         } else {
-                            amount = d.mySharePiece || 0;
                             if (d.pieceSum) detail += `Общая ${d.pieceSum} р. `;
                             if (d.piecePeople) detail += `${d.piecePeople} чел.`;
                         }
                     }
+                    const amount = calculateAmountForDay(d, typeId);
                     items.push({ day: parseInt(dateStr.split('-')[2]), amount, detail });
                     total += amount;
                 }
@@ -2029,7 +2017,7 @@
                 document.getElementById('dayMixSharpnessValue').innerText = dayMixSharpness + '%';
                 applyDayMixSharpness();
                 saveToCloudDebounced();
-                renderCalendar();
+                renderCalendar(); // Мгновенная перерисовка календаря
             });
         })();
 
