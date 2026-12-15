@@ -1002,19 +1002,23 @@
             const r = parseInt(hex.slice(1,3), 16);
             const g = parseInt(hex.slice(3,5), 16);
             const b = parseInt(hex.slice(5,7), 16);
-            // яркость по перцепции
             const lum = 0.299 * r + 0.587 * g + 0.114 * b;
             return lum > 200;
         }
         function gradientForColor(hex) {
             const light = shade(hex, 35);
             const dark  = shade(hex, -30);
-            // Для светлых/белых цветов поднимаем альфу, чтобы на тёмном фоне
-            // они не превращались в серые
             const lightAlpha = isLightColor(hex) ? 0.92 : 0.55;
             const midAlpha   = isLightColor(hex) ? 0.88 : 0.45;
             const darkAlpha  = isLightColor(hex) ? 0.95 : 0.65;
             return `linear-gradient(180deg, ${hexToRgba(light, lightAlpha)} 0%, ${hexToRgba(hex, midAlpha)} 45%, ${hexToRgba(dark, darkAlpha)} 100%)`;
+        }
+        // Для сегментов многотиповых ячеек: делаем цвет достаточно ярким,
+        // чтобы оба сегмента читались, но не «кислотным». 0.80 для обычных,
+        // 0.95 для светлых.
+        function segmentColor(hex) {
+            const alpha = isLightColor(hex) ? 0.95 : 0.80;
+            return hexToRgba(hex, alpha);
         }
 
         function parseTime(timeStr) {
@@ -1038,9 +1042,6 @@
                 const d = data[dateStr];
                 if (!d) continue;
 
-                // Если есть старые данные в pieceSum, переносим в pieceDetails
-                // для ВСЕХ typeId из d.types — даже если тип удалён или его mode
-                // не 'piece', чтобы данные не потерялись
                 if (d.types && d.types.length > 0 && !d.pieceDetails) {
                     d.pieceDetails = {};
                     if (d.pieceSum) {
@@ -1060,8 +1061,6 @@
 
         function calculateAmountForDay(d, typeId) {
             if (typeId === 'total_bottom') {
-                // Считаем по mode, а не по захардкоженным red/blue,
-                // чтобы работало с переименованными/кастомными типами
                 let sum = 0;
                 if (d.types) {
                     d.types.forEach(tid => {
@@ -1327,31 +1326,22 @@
 
                 if (data && data.types && data.types.length > 0) {
                     cell.classList.add('has-shift');
-                    // Для ВСЕХ случаев (1 тип, 2 типа, 3+) используем одинаковый
-                    // полупрозрачный «стеклянный» стиль gradientForColor — как для
-                    // одного типа. Так многотиповые дни не ярче однотиповых.
                     const types = data.types;
 
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
                     } else if (types.length === 2) {
-                        const c1 = getTypeColor(types[0]);
-                        const c2 = getTypeColor(types[1]);
-                        // Диагональ 50/50 из двух таких же полупрозрачных градиентов
+                        const c1 = segmentColor(getTypeColor(types[0]));
+                        const c2 = segmentColor(getTypeColor(types[1]));
+                        // Тонкая тёмная полоса по диагонали разделяет два сегмента
                         cell.style.background =
-                            `linear-gradient(135deg, ` +
-                            `${gradientForColor(c1).replace('linear-gradient(180deg, ', '').replace(')', '')} 50%, ` +
-                            `${gradientForColor(c2).replace('linear-gradient(180deg, ', '').replace(')', '')} 50%)`;
+                            `linear-gradient(135deg, ${c1} 0%, ${c1} 48%, rgba(0,0,0,0.35) 50%, ${c2} 52%, ${c2} 100%)`;
                     } else {
-                        // 3 и больше — горизонтальные полосы, каждый сегмент — полупрозрачный градиент
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
                             const start = i * step;
                             const end = (i + 1) * step;
-                            const c = getTypeColor(t);
-                            // Берём средний цвет градиента (сам c с альфой как в середине)
-                            const alpha = isLightColor(c) ? 0.88 : 0.45;
-                            return `${hexToRgba(c, alpha)} ${start}% ${end}%`;
+                            return `${segmentColor(getTypeColor(t))} ${start}% ${end}%`;
                         }).join(', ');
                         cell.style.background = `linear-gradient(90deg, ${stops})`;
                     }
