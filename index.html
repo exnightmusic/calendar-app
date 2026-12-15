@@ -717,6 +717,19 @@
             border-radius: 50%;
             background-color: var(--type-color, #fff);
         }
+
+        .bottom-link-select {
+            width: 100%;
+            background: rgba(0,0,0,0.25);
+            border: 1px solid var(--border-color);
+            color: white;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: inherit;
+            outline: none;
+        }
+        .bottom-link-select:focus { border-color: var(--accent); }
     </style>
 </head>
 <body>
@@ -843,6 +856,12 @@
             <button class="add-type-btn" onclick="addType()">➕ Добавить тип смены</button>
             <button class="save-tpl-btn" onclick="resetTypes()">🔄 Сбросить к стандартным типам</button>
 
+            <div class="settings-section-title">🔗 Тип для 5-й коробки внизу</div>
+            <select class="bottom-link-select" id="bottomLinkSelect" onchange="onBottomLinkChange()"></select>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px; text-align: center;">
+                Выбери, какой тип показывать в 5-й коробке нижней панели.
+            </div>
+
             <div class="settings-section-title">☁️ Синхронизация</div>
             <button class="settings-sync-btn" onclick="syncToCloud(true)">☁️ Сохранить всё в облако</button>
             <button class="settings-load-btn" onclick="loadFromCloud()">📥 Загрузить из облака</button>
@@ -919,6 +938,18 @@
             }
         } catch (e) { console.error('Corrupted bgSettings', e); }
 
+        // ID типа для 5-й коробки нижней панели (по умолчанию — green «Ночь» или первый подходящий)
+        let bottomLinkId = localStorage.getItem('bottomLinkId') || '';
+        function ensureBottomLinkDefault() {
+            if (bottomLinkId && getType(bottomLinkId)) return;
+            // если сохранённого нет или типа уже нет — ищем по старому названию, иначе green, иначе первый
+            let t = shiftTypes.find(x => x.name.toLowerCase().includes('увязка') && x.name.toLowerCase().includes('ночь'));
+            if (!t) t = getType('green');
+            if (!t && shiftTypes.length) t = shiftTypes[0];
+            bottomLinkId = t ? t.id : '';
+        }
+        ensureBottomLinkDefault();
+
         const hasLocalShifts = localStorage.getItem('shiftsData') !== null;
         const hasLocalTypes = localStorage.getItem('shiftTypes') !== null;
 
@@ -992,8 +1023,7 @@
             for (const dateStr in data) {
                 const d = data[dateStr];
                 if (!d) continue;
-                
-                // Если есть старые данные в pieceSum, переносим в pieceDetails
+
                 if (d.types && d.types.length > 0 && !d.pieceDetails) {
                     d.pieceDetails = {};
                     d.types.forEach(typeId => {
@@ -1006,7 +1036,7 @@
                         }
                     });
                 }
-                
+
                 d.totalAmount = (d.totalHourly || 0) + (d.mySharePiece || 0);
             }
             return data;
@@ -1033,14 +1063,14 @@
                 }
                 return sum;
             }
-            
+
             if (typeId === 'total') {
                 return d.totalAmount || 0;
             }
 
             const type = getType(typeId);
             if (!type) return 0;
-            
+
             if (!d.types || !d.types.includes(typeId)) return 0;
 
             if (type.mode === 'hourly') {
@@ -1068,6 +1098,7 @@
             localStorage.setItem('shiftTemplates', localStorage.getItem('shiftTemplates') || '[]');
             localStorage.setItem('accentIndex', String(currentAccent));
             localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
+            localStorage.setItem('bottomLinkId', bottomLinkId);
         }
 
         function saveToCloudDebounced() {
@@ -1142,6 +1173,7 @@
                 await cloudSetChunked('shiftTemplates', localStorage.getItem('shiftTemplates') || '[]');
                 await cloudSetChunked('accentIndex', String(currentAccent));
                 await cloudSetChunked('bgSettings', JSON.stringify(bgSettings));
+                await cloudSetChunked('bottomLinkId', bottomLinkId || '');
                 if (manual) showToast('Сохранено в облако');
             } catch (e) {
                 if (manual) showToast('Ошибка сохранения: ' + (e && e.message ? e.message : 'неизвестно'), 'error');
@@ -1278,11 +1310,10 @@
                 if (data && data.types && data.types.length > 0) {
                     cell.classList.add('has-shift');
                     const types = data.types;
-                    
+
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
                     } else if (types.length === 2) {
-                        // Используем градиенты, но обрезаем под углом для совпадения цветов
                         const c1 = getTypeColor(types[0]);
                         const c2 = getTypeColor(types[1]);
                         cell.style.background = `linear-gradient(135deg, ${gradientForColor(c1)} 50%, ${gradientForColor(c2)} 50%)`;
@@ -1330,18 +1361,18 @@
         function renderBottomPanel() {
             const panel = document.getElementById('bottomPanel');
             panel.innerHTML = '';
-            
+
             const box1 = createSummaryBox('Смена', 'red', '#ef4444');
             const box2 = createSummaryBox('Увязка', 'blue', '#0ea5e9');
             const box3 = createSummaryBox('Всего', 'total_bottom', '#fff');
-            
-            let nightLinkType = shiftTypes.find(t => t.name.toLowerCase().includes('увязка') && t.name.toLowerCase().includes('ночь'));
-            let nightLinkId = nightLinkType ? nightLinkType.id : 'night_link_dummy';
-            let nightLinkName = nightLinkType ? nightLinkType.name : 'Увязка ночь';
-            let nightLinkColor = nightLinkType ? nightLinkType.color : '#888888';
+
+            const linkType = getType(bottomLinkId);
+            const linkTitle = linkType ? linkType.name : '—';
+            const linkColor = linkType ? linkType.color : '#888888';
+            const linkId = linkType ? linkType.id : 'bottom_link_missing';
 
             const box4 = createSummaryBox('Ночь', 'green', '#22c55e');
-            const box5 = createSummaryBox(nightLinkName, nightLinkId, nightLinkColor);
+            const box5 = createSummaryBox(linkTitle, linkId, linkColor);
             const box6 = createSummaryBox('Другая', 'orange', '#f97316');
 
             panel.appendChild(box1);
@@ -1430,7 +1461,7 @@
             document.getElementById('modalDate').innerText = `${dayNum} ${monthNames[currentMonth].toLowerCase()}`;
 
             document.getElementById('noteInput').value = '';
-            
+
             let activeIds = [];
             if (shiftsData[dateStr]) {
                 const data = shiftsData[dateStr];
@@ -1439,8 +1470,9 @@
             }
 
             renderTypeButtons(activeIds);
+            renderTemplates();
             renderPaymentFields();
-            
+
             const btn = document.getElementById('btnSave');
             btn.classList.remove('saving');
 
@@ -1499,18 +1531,17 @@
                 btn.style.borderColor = '';
                 btn.style.color = '';
             }
-            
+
             renderPaymentFields();
-            
+
             const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
             updateModalHeader(activeIds);
         }
 
-        // ===== Динамическая отрисовка полей оплаты =====
         function renderPaymentFields() {
             const container = document.getElementById('paymentFieldsContainer');
             const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
-            
+
             const savedData = {};
             container.querySelectorAll('input').forEach(input => {
                 if (input.dataset.typeId) {
@@ -1520,7 +1551,7 @@
             });
 
             container.innerHTML = '';
-            
+
             if (activeIds.length === 0) return;
 
             const activeTypes = activeIds.map(id => getType(id)).filter(Boolean);
@@ -1529,7 +1560,7 @@
 
             if (hasHourly) {
                 let start = '', end = '', rate = '11.5';
-                
+
                 if (shiftsData[selectedDateStr]) {
                     const d = shiftsData[selectedDateStr];
                     start = d.startTime || '';
@@ -1566,7 +1597,7 @@
                 const pieceTypes = activeTypes.filter(t => t.mode === 'piece');
                 pieceTypes.forEach((pt) => {
                     let sum = '', people = '';
-                    
+
                     if (shiftsData[selectedDateStr]) {
                         const d = shiftsData[selectedDateStr];
                         if (d.pieceDetails && d.pieceDetails[pt.id]) {
@@ -1637,7 +1668,7 @@
                 const sum = parseFloat(input.value) || 0;
                 const peopleInput = document.querySelector(`input[data-type-id="${ptId}"][data-field="people"]`);
                 const people = parseInt(peopleInput.value) || 1;
-                
+
                 const resultEl = document.getElementById('pieceResult_' + ptId);
                 if (resultEl) {
                     if (sum > 0) {
@@ -1674,7 +1705,7 @@
                 const rateInput = document.querySelector('input[data-type-id="hourly"][data-field="rate"]');
                 const startInput = document.querySelector('input[data-type-id="hourly"][data-field="startTime"]');
                 const endInput = document.querySelector('input[data-type-id="hourly"][data-field="endTime"]');
-                
+
                 if (rateInput && startInput && endInput) {
                     data.rate = parseFloat(rateInput.value) || 11.5;
                     data.startTime = startInput.value;
@@ -1696,11 +1727,11 @@
                 pieceTypes.forEach(pt => {
                     const sumInput = document.querySelector(`input[data-type-id="${pt.id}"][data-field="sum"]`);
                     const peopleInput = document.querySelector(`input[data-type-id="${pt.id}"][data-field="people"]`);
-                    
+
                     if (sumInput && peopleInput) {
                         const sum = parseFloat(sumInput.value) || 0;
                         const people = parseInt(peopleInput.value) || 1;
-                        
+
                         if (sum > 0) {
                             data.pieceDetails[pt.id] = { sum: sum, people: people };
                             data.mySharePiece += sum / people;
@@ -1930,6 +1961,7 @@
             renderPalette();
             renderBgSettingsUI();
             renderSettingsTypes();
+            renderBottomLinkSelect();
             document.getElementById('settingsModal').classList.add('active');
         }
         function closeSettings() {
@@ -2020,6 +2052,7 @@
                     saveToCloudDebounced();
                     renderCalendar();
                     renderBottomPanel();
+                    renderBottomLinkSelect();
                     updateSummary();
                 };
                 header.appendChild(nameInput);
@@ -2068,6 +2101,7 @@
                         saveToCloudDebounced();
                         renderAll();
                         renderSettingsTypes();
+                        renderBottomLinkSelect();
                     };
                     segment.appendChild(btn);
                 });
@@ -2077,6 +2111,33 @@
             });
         }
 
+        function renderBottomLinkSelect() {
+            const sel = document.getElementById('bottomLinkSelect');
+            if (!sel) return;
+            sel.innerHTML = '';
+            shiftTypes.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t.id;
+                opt.textContent = t.name;
+                if (t.id === bottomLinkId) opt.selected = true;
+                sel.appendChild(opt);
+            });
+            if (!shiftTypes.some(t => t.id === bottomLinkId) && shiftTypes.length) {
+                bottomLinkId = shiftTypes[0].id;
+                sel.value = bottomLinkId;
+            }
+        }
+
+        function onBottomLinkChange() {
+            const sel = document.getElementById('bottomLinkSelect');
+            bottomLinkId = sel.value;
+            persistLocal();
+            saveToCloudDebounced();
+            renderBottomPanel();
+            updateSummary();
+            showToast('Тип для 5-й коробки обновлён');
+        }
+
         function addType() {
             const name = prompt('Название нового типа:', 'Новый тип');
             if (!name || !name.trim()) return;
@@ -2084,6 +2145,7 @@
             shiftTypes.push({ id, name: name.trim(), color: '#888888', mode: 'piece', builtin: false });
             saveToCloudDebounced();
             renderSettingsTypes();
+            renderBottomLinkSelect();
             renderAll();
             showToast('Тип добавлен');
         }
@@ -2092,8 +2154,12 @@
             const ok = await showConfirm('Удалить этот тип? Дни, где он использовался, останутся, но тип пропадёт из списка и панели.', { danger: true, okText: 'Удалить' });
             if (!ok) return;
             shiftTypes = shiftTypes.filter(t => t.id !== id);
+            if (bottomLinkId === id) {
+                ensureBottomLinkDefault();
+            }
             saveToCloudDebounced();
             renderSettingsTypes();
+            renderBottomLinkSelect();
             renderAll();
             showToast('Тип удалён', 'info');
         }
@@ -2102,8 +2168,11 @@
             const ok = await showConfirm('Сбросить все типы к стандартным? Кастомные типы будут удалены, цвета сброшены.', { danger: true, okText: 'Сбросить' });
             if (!ok) return;
             shiftTypes = JSON.parse(JSON.stringify(DEFAULT_TYPES));
+            bottomLinkId = '';
+            ensureBottomLinkDefault();
             saveToCloudDebounced();
             renderSettingsTypes();
+            renderBottomLinkSelect();
             renderAll();
             showToast('Типы сброшены', 'info');
         }
@@ -2118,6 +2187,7 @@
                 const tplStr = await cloudGetChunked('shiftTemplates') || await cloudGet('shiftTemplates');
                 const accentStr = await cloudGetChunked('accentIndex') || await cloudGet('accentIndex');
                 const bgStr = await cloudGetChunked('bgSettings') || await cloudGet('bgSettings');
+                const linkStr = await cloudGetChunked('bottomLinkId') || await cloudGet('bottomLinkId');
 
                 if (dataStr) { shiftsData = migrateData(JSON.parse(dataStr)); }
                 if (typesStr) { shiftTypes = JSON.parse(typesStr); }
@@ -2137,9 +2207,14 @@
                         applyBgSettings();
                     } catch(e) {}
                 }
+                if (linkStr != null) {
+                    bottomLinkId = linkStr || '';
+                }
+                ensureBottomLinkDefault();
                 persistLocal();
                 renderAll();
                 renderSettingsTypes();
+                renderBottomLinkSelect();
                 renderPalette();
                 renderBgSettingsUI();
                 showToast('Загружено из облака');
@@ -2183,11 +2258,15 @@
                             applyBgSettings();
                         } catch(e) {}
                     }
+                    const linkStr = await cloudGetChunked('bottomLinkId') || await cloudGet('bottomLinkId');
+                    if (linkStr != null) bottomLinkId = linkStr || '';
+                    ensureBottomLinkDefault();
                     persistLocal();
                 } catch (e) {
                     console.error('Ошибка загрузки из облака', e);
                 }
                 renderAll();
+                renderBottomLinkSelect();
                 renderBgSettingsUI();
             })();
         }
