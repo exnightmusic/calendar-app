@@ -1046,19 +1046,21 @@
 
         function calculateAmountForDay(d, typeId) {
             if (typeId === 'total_bottom') {
+                // Считаем по mode, а не по захардкоженным red/blue,
+                // чтобы работало с переименованными/кастомными типами
                 let sum = 0;
                 if (d.types) {
                     d.types.forEach(tid => {
                         const t = getType(tid);
                         if (!t) return;
-                        if (t.id === 'red') {
-                            if (d.pieceDetails && d.pieceDetails['red']) {
-                                const pt = d.pieceDetails['red'];
+                        if (t.mode === 'piece') {
+                            if (d.pieceDetails && d.pieceDetails[tid]) {
+                                const pt = d.pieceDetails[tid];
                                 sum += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
                             } else {
                                 sum += d.mySharePiece || 0;
                             }
-                        } else if (t.id === 'blue') {
+                        } else if (t.mode === 'hourly') {
                             sum += d.totalHourly || 0;
                         }
                     });
@@ -1305,12 +1307,15 @@
                 const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
                 const data = shiftsData[dateStr];
 
-                const weekDay = (startDayOfWeek + d - 2) % 7;
+                const weekDay = (startDayOfMonth(startDayOfWeek, d)) % 7;
                 const isWeekend = weekDay === 5 || weekDay === 6;
                 if (isActive && isWeekend && !data) cell.classList.add('weekend');
 
                 if (data && data.types && data.types.length > 0) {
                     cell.classList.add('has-shift');
+                    // Берём ВСЕ типы как есть, без фильтра.
+                    // Для неизвестных getTypeColor вернёт #888888 — сегмент будет серым,
+                    // но остальные останутся цветными.
                     const types = data.types;
 
                     if (types.length === 1) {
@@ -1320,6 +1325,7 @@
                         const c2 = getTypeColor(types[1]);
                         cell.style.background = `linear-gradient(135deg, ${gradientForColor(c1)} 50%, ${gradientForColor(c2)} 50%)`;
                     } else {
+                        // 3 и больше — вертикальные полосы по кругу
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
                             const start = i * step;
@@ -1327,7 +1333,7 @@
                             const c = getTypeColor(t);
                             return `${gradientForColor(c)} ${start}% ${end}%`;
                         }).join(', ');
-                        cell.style.background = stops;
+                        cell.style.background = `linear-gradient(90deg, ${stops})`;
                     }
 
                     if (data.note && data.note.trim()) {
@@ -1343,7 +1349,7 @@
                         cell.classList.add('today');
                     }
                     cell.onclick = function() {
-                        if (Date.now() - lastSwipeTime < 300) return;
+                        if (Date.now() - lastSwipeTime < 150) return;
                         openModal(dateStr, d);
                     };
                 }
@@ -1358,6 +1364,10 @@
                 cell.innerText = i;
                 gridEl.appendChild(cell);
             }
+        }
+
+        function startDayOfMonth(startDayOfWeek, d) {
+            return (startDayOfWeek + d - 2);
         }
 
         function renderBottomPanel() {
