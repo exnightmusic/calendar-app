@@ -1314,8 +1314,8 @@
                 if (data && data.types && data.types.length > 0) {
                     cell.classList.add('has-shift');
                     // Берём ВСЕ типы как есть, без фильтра.
-                    // Для неизвестных getTypeColor вернёт #888888 — сегмент будет серым,
-                    // но остальные останутся цветными.
+                    // Для нескольких типов используем НЕПРОЗРАЧНЫЕ цвета,
+                    // чтобы серый фон ячейки не просвечивал и не «серил» градиент.
                     const types = data.types;
 
                     if (types.length === 1) {
@@ -1323,15 +1323,15 @@
                     } else if (types.length === 2) {
                         const c1 = getTypeColor(types[0]);
                         const c2 = getTypeColor(types[1]);
-                        cell.style.background = `linear-gradient(135deg, ${gradientForColor(c1)} 50%, ${gradientForColor(c2)} 50%)`;
+                        cell.style.background = `linear-gradient(135deg, ${shade(c1, -10)} 50%, ${shade(c2, -10)} 50%)`;
                     } else {
-                        // 3 и больше — вертикальные полосы по кругу
+                        // 3 и больше — вертикальные полосы по кругу, сплошные цвета
                         const stops = types.map((t, i) => {
                             const step = 100 / types.length;
                             const start = i * step;
                             const end = (i + 1) * step;
                             const c = getTypeColor(t);
-                            return `${gradientForColor(c)} ${start}% ${end}%`;
+                            return `${shade(c, -10)} ${start}% ${end}%`;
                         }).join(', ');
                         cell.style.background = `linear-gradient(90deg, ${stops})`;
                     }
