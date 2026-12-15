@@ -1024,17 +1024,19 @@
                 const d = data[dateStr];
                 if (!d) continue;
 
+                // Если есть старые данные в pieceSum, переносим в pieceDetails
+                // для ВСЕХ typeId из d.types — даже если тип удалён или его mode
+                // не 'piece', чтобы данные не потерялись
                 if (d.types && d.types.length > 0 && !d.pieceDetails) {
                     d.pieceDetails = {};
-                    d.types.forEach(typeId => {
-                        const t = getType(typeId);
-                        if (t && t.mode === 'piece' && d.pieceSum) {
+                    if (d.pieceSum) {
+                        d.types.forEach(typeId => {
                             d.pieceDetails[typeId] = {
                                 sum: parseFloat(d.pieceSum) || 0,
                                 people: parseInt(d.piecePeople) || 1
                             };
-                        }
-                    });
+                        });
+                    }
                 }
 
                 d.totalAmount = (d.totalHourly || 0) + (d.mySharePiece || 0);
