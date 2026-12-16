@@ -1074,7 +1074,6 @@
                                 const pt = d.pieceDetails[tid];
                                 sum += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
                             }
-                            // Нет fallback на mySharePiece — пропускаем
                         } else if (t.mode === 'hourly') {
                             sum += d.totalHourly || 0;
                         }
@@ -1328,7 +1327,6 @@
                 if (data && data.types && data.types.length > 0) {
                     cell.classList.add('has-shift');
                     cell.style.background = '';
-                    // Убираем дубликаты типов
                     const types = Array.from(new Set(data.types));
 
                     if (types.length === 1) {
@@ -1484,6 +1482,10 @@
             document.getElementById('modalDate').innerText = `${dayNum} ${monthNames[currentMonth].toLowerCase()}`;
 
             document.getElementById('noteInput').value = '';
+
+            // Очищаем контейнер полей ПЕРЕД renderPaymentFields,
+            // чтобы savedData не подхватил значения из предыдущего дня
+            document.getElementById('paymentFieldsContainer').innerHTML = '';
 
             let activeIds = [];
             if (shiftsData[dateStr]) {
@@ -1659,7 +1661,11 @@
             calculatePiece();
         }
 
-        function closeModal() { document.getElementById('modal').classList.remove('active'); }
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+            // Очищаем поля при закрытии, чтобы значения не «залипали» для следующего дня
+            document.getElementById('paymentFieldsContainer').innerHTML = '';
+        }
 
         function calculateHours() {
             const rateInput = document.querySelector('input[data-type-id="hourly"][data-field="rate"]');
