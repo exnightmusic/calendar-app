@@ -1041,10 +1041,17 @@
                 if (d.types && d.types.length > 0 && !d.pieceDetails) {
                     d.pieceDetails = {};
                     if (d.pieceSum) {
-                        d.types.forEach(typeId => {
+                        const pieceTypeIds = d.types.filter(tid => {
+                            const t = getType(tid);
+                            return !t || t.mode === 'piece';
+                        });
+                        const count = pieceTypeIds.length || 1;
+                        const share = (parseFloat(d.pieceSum) || 0) / count;
+                        const people = parseInt(d.piecePeople) || 1;
+                        pieceTypeIds.forEach(typeId => {
                             d.pieceDetails[typeId] = {
-                                sum: parseFloat(d.pieceSum) || 0,
-                                people: parseInt(d.piecePeople) || 1
+                                sum: share,
+                                people: people
                             };
                         });
                     }
@@ -1094,9 +1101,10 @@
                     const s = parseFloat(pt.sum) || 0;
                     const p = parseInt(pt.people) || 1;
                     return s / p;
-                } else {
-                    return d.mySharePiece || 0;
                 }
+                // Если pieceDetails нет для этого типа — не подставляем mySharePiece,
+                // чтобы не задваивать сумму по всем типам дня
+                return 0;
             }
             return 0;
         }
@@ -1389,8 +1397,6 @@
             const linkColor = linkType ? linkType.color : '#888888';
 
             const box4 = createSummaryBox('Ночь', 'green', '#22c55e');
-            // Для 5-й коробки всегда используем уникальный id значения,
-            // чтобы не пересекаться со стандартными sum_red/sum_blue/...
             const box5 = createSummaryBox(linkTitle, 'bottom_link', linkColor);
             const box6 = createSummaryBox('Другая', 'orange', '#f97316');
 
@@ -1751,8 +1757,10 @@
                         const sum = parseFloat(sumInput.value) || 0;
                         const people = parseInt(peopleInput.value) || 1;
 
+                        // Заполняем pieceDetails ВСЕГДА, даже если sum = 0,
+                        // чтобы ключ существовал и не было fallback на mySharePiece
+                        data.pieceDetails[pt.id] = { sum: sum, people: people };
                         if (sum > 0) {
-                            data.pieceDetails[pt.id] = { sum: sum, people: people };
                             data.mySharePiece += sum / people;
                         }
                     }
@@ -1813,7 +1821,6 @@
             const bottomTotalEl = document.getElementById('sum_total_bottom');
             if (bottomTotalEl) bottomTotalEl.innerText = totalBottom.toFixed(1);
 
-            // 5-я коробка: сумма для выбранного типа bottomLinkId
             let linkSum = 0;
             const linkType = getType(bottomLinkId);
             if (linkType && linkType.mode !== 'none') {
