@@ -1063,21 +1063,21 @@
         }
 
         function calculateAmountForDay(d, typeId) {
+            // «Всего» в нижней панели — строго «Смена» (red) + «Увязка» (blue)
             if (typeId === 'total_bottom') {
                 let sum = 0;
                 if (d.types) {
-                    d.types.forEach(tid => {
-                        const t = getType(tid);
-                        if (!t) return;
-                        if (t.mode === 'piece') {
-                            if (d.pieceDetails && d.pieceDetails[tid]) {
-                                const pt = d.pieceDetails[tid];
-                                sum += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
-                            }
-                        } else if (t.mode === 'hourly') {
-                            sum += d.totalHourly || 0;
+                    if (d.types.includes('red')) {
+                        if (d.pieceDetails && d.pieceDetails['red']) {
+                            const pt = d.pieceDetails['red'];
+                            sum += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
+                        } else {
+                            sum += d.mySharePiece || 0;
                         }
-                    });
+                    }
+                    if (d.types.includes('blue')) {
+                        sum += d.totalHourly || 0;
+                    }
                 }
                 return sum;
             }
@@ -1496,6 +1496,7 @@
 
             renderTypeButtons(activeIds);
             renderTemplates();
+            updateModalHeader(activeIds);
             renderPaymentFields();
 
             const btn = document.getElementById('btnSave');
@@ -1663,7 +1664,6 @@
 
         function closeModal() {
             document.getElementById('modal').classList.remove('active');
-            // Очищаем поля при закрытии, чтобы значения не «залипали» для следующего дня
             document.getElementById('paymentFieldsContainer').innerHTML = '';
         }
 
