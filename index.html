@@ -1043,7 +1043,7 @@
                     if (d.pieceSum) {
                         const pieceTypeIds = d.types.filter(tid => {
                             const t = getType(tid);
-                            return !t || t.mode === 'piece';
+                            return t && t.mode === 'piece';
                         });
                         const count = pieceTypeIds.length || 1;
                         const share = (parseFloat(d.pieceSum) || 0) / count;
@@ -1073,9 +1073,8 @@
                             if (d.pieceDetails && d.pieceDetails[tid]) {
                                 const pt = d.pieceDetails[tid];
                                 sum += (parseFloat(pt.sum) || 0) / (parseInt(pt.people) || 1);
-                            } else {
-                                sum += d.mySharePiece || 0;
                             }
+                            // Нет fallback на mySharePiece — пропускаем
                         } else if (t.mode === 'hourly') {
                             sum += d.totalHourly || 0;
                         }
@@ -1102,8 +1101,6 @@
                     const p = parseInt(pt.people) || 1;
                     return s / p;
                 }
-                // Если pieceDetails нет для этого типа — не подставляем mySharePiece,
-                // чтобы не задваивать сумму по всем типам дня
                 return 0;
             }
             return 0;
@@ -1331,7 +1328,8 @@
                 if (data && data.types && data.types.length > 0) {
                     cell.classList.add('has-shift');
                     cell.style.background = '';
-                    const types = data.types;
+                    // Убираем дубликаты типов
+                    const types = Array.from(new Set(data.types));
 
                     if (types.length === 1) {
                         cell.style.background = gradientForColor(getTypeColor(types[0]));
@@ -1706,7 +1704,9 @@
         }
 
         function saveShift() {
-            const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
+            const activeIds = Array.from(new Set(
+                Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type)
+            ));
             if (activeIds.length === 0) { showToast('Выбери хотя бы один тип смены', 'error'); return; }
 
             const activeTypes = activeIds.map(id => getType(id)).filter(Boolean);
@@ -1757,8 +1757,6 @@
                         const sum = parseFloat(sumInput.value) || 0;
                         const people = parseInt(peopleInput.value) || 1;
 
-                        // Заполняем pieceDetails ВСЕГДА, даже если sum = 0,
-                        // чтобы ключ существовал и не было fallback на mySharePiece
                         data.pieceDetails[pt.id] = { sum: sum, people: people };
                         if (sum > 0) {
                             data.mySharePiece += sum / people;
